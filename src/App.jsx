@@ -19,6 +19,7 @@ import Iss from "./paginas/Iss.jsx";
 import Icms from "./paginas/Icms.jsx";
 import Horas from "./paginas/Horas.jsx";
 import IbsCbs from "./paginas/IbsCbs.jsx";
+import Ajuda from "./paginas/Ajuda.jsx";
 import { AvisosProvider } from "./componentes/Avisos.jsx";
 import AvisoAtualizacao from "./componentes/AvisoAtualizacao.jsx";
 import AvisoSincronizacao from "./componentes/AvisoSincronizacao.jsx";
@@ -74,6 +75,7 @@ export default function App() {
             <Route path="ibs-cbs" element={<SoArea area="mod-ibs-cbs"><IbsCbs /></SoArea>} />
             {/* o antigo Painel de vencimentos virou Certidões e Alvarás */}
             <Route path="modulo/mod-vencimentos" element={<Navigate to="/departamento-cadastro/certidoes" replace />} />
+            <Route path="ajuda" element={<Ajuda />} />
             <Route path="usuarios" element={<SoAdmin><Usuarios /></SoAdmin>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

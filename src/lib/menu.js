@@ -65,5 +65,6 @@ export function montarMenu(pode, ehAdmin) {
     { titulo: "Escritório", itens: modulos("Escritório").concat(pode("mod-em-dia") ? [{ id: "em-dia", label: "Em Dia", para: "/em-dia", icone: "emdia" }] : []) }
   ];
   if (ehAdmin) secoes.push({ titulo: "Administração", itens: [{ id: "usuarios", label: "Usuários", para: "/usuarios", icone: "usuarios" }] });
+  secoes.push({ titulo: "Ajuda", itens: [{ id: "ajuda", label: "Ajuda e dúvidas", para: "/ajuda", icone: "ajuda" }] });
   return secoes.filter((s) => s.itens.length);
 }

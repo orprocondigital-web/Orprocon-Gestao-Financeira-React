@@ -4,6 +4,7 @@ import { AuthCore, Modulos } from "../lib/legado.js";
 import { useAuth } from "../lib/auth.jsx";
 import { gravarLocal, lerJson, lerLocal, useTema } from "../lib/tema.js";
 import { montarMenu } from "../lib/menu.js";
+import { categoriaDaRota } from "../lib/ajuda.mjs";
 import Icone from "./Icone.jsx";
 import Suporte from "./Suporte.jsx";
 import { SeloDados } from "./AvisoSincronizacao.jsx";
@@ -194,6 +195,10 @@ export default function Layout() {
             {comMes && <Competencia />}
             {ehTeste && <span className="rounded-full bg-brand-soft text-brand text-[12px] font-bold uppercase tracking-wide px-2.5 py-1" title="Você entrou sem senha, no modo de teste.">Modo de teste</span>}
             <SeloDados className="hidden xl:inline-flex" />
+            {local.pathname !== "/ajuda" && (
+              <NavLink to={"/ajuda?m=" + categoriaDaRota(local.pathname)} className="btn-contorno h-10 w-10 p-0 rounded-full"
+                aria-label="Ajuda sobre esta tela" title="Ajuda sobre esta tela"><Icone nome="ajuda" /></NavLink>
+            )}
             <button type="button" onClick={alternarTema} className="btn-contorno h-10 w-10 p-0 rounded-full" aria-label={tema === "dark" ? "Ativar tema claro" : "Ativar tema escuro"} title={tema === "dark" ? "Tema claro" : "Tema escuro"}>
               <Icone nome={tema === "dark" ? "sol" : "lua"} /></button>
           </div>
