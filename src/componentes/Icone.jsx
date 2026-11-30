@@ -26,6 +26,7 @@ export const ICONES = {
   recolher: "M4 4h16v16H4zM9 4v16M16 10l-2 2 2 2",
   menu: "M4 7h16M4 12h16M4 17h16",
   chat: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
+  ajuda: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01",
   ok: "M5 12l5 5 9-10",
   externo: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   instalar: "M12 4v11M7 10l5 5 5-5M5 20h14",
