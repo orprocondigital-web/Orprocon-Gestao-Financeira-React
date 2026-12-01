@@ -83,7 +83,7 @@ export const PERGUNTAS = [
   P("emdia-o-que", "emdia", "Como funciona o Em Dia?", "Cada obrigação ativa vira uma coluna da grade e cada empresa uma linha. Clique na situação para mudar: Pendente → Feito → N/A. Passado o vencimento, a pendência fica vermelha.", "obrigacao grade pendente feito", "/em-dia"),
   P("emdia-regras", "emdia", "Como digo para quais empresas uma obrigação vale?", "Em Regras: os meses em que vale, os regimes, desde quando e o dia de vencimento. Onde não vale, a célula fica com um traço.", "regras regime vencimento meses", "/em-dia"),
   P("emdia-visao-geral", "emdia", "Como vejo todos os setores de uma vez?", "Na aba Visão geral do Em Dia: o % feito de cada setor no mês (comparando com o mês anterior), a equipe somando todos os setores (feitas, pendentes e atrasadas por pessoa) e as empresas mais atrasadas. Clique num setor ou numa empresa para abrir a grade. Dá para baixar em Excel.", "gestor visao geral todos setores equipe atrasadas", "/em-dia"),
-  P("emdia-acessorias", "emdia", "Como trago do Acessórias o que já foi entregue?", "Na Visão geral do Em Dia, use Atualizar do Acessórias: traz o que mudou desde ontem em todas as empresas (o Acessórias só informa as alterações de hoje e de ontem, então vale clicar todo dia). Para uma competência inteira, use Carregar o mês inteiro: busca empresa por empresa e leva uns 15 minutos com mil empresas. Entregue vira Feito, dispensada vira N/A; só entram as obrigações do Contábil, Fiscal e Pessoal. O que já está Feito não é desfeito.", "acessorias entregas atualizar automatico sincronizar", "/em-dia"),
+  P("emdia-acessorias", "emdia", "Como trago do Acessórias o que já foi entregue?", "Sozinho: ao abrir o Em Dia, se a última atualização tem 6 horas ou mais, ele busca no Acessórias o que mudou desde ontem em todas as empresas (aparece a linha \"Acessórias: atualizado às…\" no topo). Também dá para clicar em Atualizar do Acessórias, na Visão geral. O Acessórias só informa o que mudou hoje e ontem: se ficar mais de um dia sem ninguém abrir o Em Dia, use Carregar o mês inteiro. Para uma competência inteira, use Carregar o mês inteiro: busca empresa por empresa e leva uns 15 minutos com mil empresas. Entregue vira Feito, dispensada vira N/A; só entram as obrigações do Contábil, Fiscal e Pessoal. O que já está Feito não é desfeito.", "acessorias entregas atualizar automatico sincronizar", "/em-dia"),
   P("emdia-minhas", "emdia", "Onde vejo só o que é meu?", "Na aba Minhas entregas do Em Dia. As empresas vêm do Acessórias, pelo mesmo e-mail do seu login (você é o responsável lá); se o Acessórias não responder, valem as empresas em que seu nome está como responsável na grade. Aparece o que falta no mês e o que ficou atrasado do mês anterior, com as atrasadas primeiro. O botão Feito marca na hora. Em Ver de dá para olhar as entregas de outra pessoa.", "minhas entregas meu pendente responsavel carteira", "/em-dia"),
   P("emdia-bastao", "emdia", "Alguém saiu de férias ou faltou: como outra pessoa assume?", "Na aba Passagem de bastão do Em Dia: escolha o setor, quem sai e quem assume. As empresas com pendência no mês passam para quem assume. Quando a pessoa volta, use Devolver. No Diário fica o que cada um anotou, para saber onde parou.", "ferias falta ausencia substituir assumir cobrir bastao", "/em-dia"),
   P("emdia-importar", "emdia", "Dá para importar o controle que já temos?", "Sim: o CSV de gestão de entregas (Obrigação, Empresa, Status, Departamento, Responsável, Competência) ou a planilha de controle (empresas nas linhas, obrigações nas colunas). O que já está como Feito não é desfeito.", "importar csv planilha entregas", "/em-dia"),
@@ -171,8 +171,11 @@ function raiz(p) {
   if (r.length > 4) r = r.replace(/(coes|cao|mente|ando|endo|indo|ados|adas|idos|idas|ado|ada|ido|ida|ar|er|ir|es|s)$/, "");
   return r.slice(0, 6);
 }
+function palavras(texto) {
+  return normal(texto).split(/[^a-z0-9]+/).filter((t) => t && !PARADAS.has(t));
+}
 function tokens(texto) {
-  return normal(texto).split(/[^a-z0-9]+/).filter((t) => t && !PARADAS.has(t)).map(raiz).filter((t) => t.length > 1);
+  return palavras(texto).map(raiz).filter((t) => t.length > 1);
 }
 /** Distância de edição até 1 (troca, falta ou sobra de uma letra): para erro de digitação. */
 function quase(a, b) {
@@ -201,7 +204,9 @@ function montarIndice() {
   const df = new Map();
   docs.forEach((d) => d.tf.forEach((_, k) => df.set(k, (df.get(k) || 0) + 1)));
   const media = docs.reduce((s, d) => s + d.tam, 0) / (docs.length || 1);
-  const vocab = Array.from(df.keys()).filter((k) => k[0] !== "~");
+  // palavras inteiras (sem raiz) → raiz, para corrigir erro de digitação comparando a palavra toda
+  const vocab = new Map();
+  PERGUNTAS.forEach((p) => palavras(p.pergunta + " " + p.palavras + " " + p.resposta).forEach((w) => { if (w.length > 3) vocab.set(w, raiz(w)); }));
   return { docs, df, media, vocab, n: docs.length };
 }
 
@@ -215,9 +220,11 @@ export function perguntar(texto, permitidas, limite) {
   const ok = new Set((permitidas || CATEGORIAS).map((c) => c.id));
   // cada palavra da pergunta vira: ela mesma, a correção (se estiver escrita errado) e o grupo de sinônimos
   const termos = [];
-  tokens(texto).forEach((t) => {
+  palavras(texto).forEach((w) => {
+    const t = raiz(w);
+    if (t.length < 2) return;
     let k = t;
-    if (!df.has(k)) k = vocab.find((v) => quase(v, t)) || t;
+    if (!df.has(k)) { for (const [v, r] of vocab) if (quase(v, w)) { k = r; break; } }
     termos.push([k, 1]);
     const g = GRUPO.get(k) || GRUPO.get(t);
     if (g) termos.push([g, 0.6]);

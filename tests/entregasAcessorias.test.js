@@ -77,3 +77,16 @@ test("obrigação do Acessórias só conta para quem tem; prazo de lá define o 
   assert.equal(cel("Beta Serviços ME").vale, false, "Beta não tem eSocial no Acessórias: não conta");
   assert.equal(svc.grade("2026-10", "dp").linhas.every((l) => !l.celulas.find((x) => x.obrigacao === "eSocial").vale), true, "outro mês sem dados: não conta");
 });
+
+test("atualização automática: quando buscar de novo", () => {
+  const agora = new Date(2026, 11, 2, 14, 0);   // 02/12 14:00
+  const em = (d, h, m) => new Date(2026, 11, d, h, m || 0).toISOString();
+  assert.deepEqual(A.precisaAtualizar(agora, "", ""), { atualizar: true, lacuna: false }, "nunca buscou");
+  assert.equal(A.precisaAtualizar(agora, em(2, 9)).atualizar, false, "5 horas atrás: ainda não");
+  assert.equal(A.precisaAtualizar(agora, em(2, 8)).atualizar, true, "6 horas atrás: busca");
+  assert.deepEqual(A.precisaAtualizar(agora, em(1, 17)), { atualizar: true, lacuna: false }, "ontem: sem lacuna");
+  assert.deepEqual(A.precisaAtualizar(agora, new Date(2026, 10, 30, 17).toISOString()), { atualizar: true, lacuna: true }, "antes de ontem: lacuna");
+  assert.equal(A.precisaAtualizar(agora, em(1, 17), em(2, 13, 30)).atualizar, false, "falhou há 30 min: espera");
+  assert.equal(A.precisaAtualizar(agora, em(1, 17), em(2, 12, 30)).atualizar, true, "falhou há 1h30: tenta");
+  assert.equal(A.precisaAtualizar(agora, em(2, 13), em(1, 10)).atualizar, false, "falha antiga não muda nada");
+});

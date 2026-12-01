@@ -4,10 +4,11 @@
  */
 import { CONFIG } from "./legado.js";
 import { emDia } from "./useEmDia.js";
-import { documentoParaConsulta, itensDasPaginas, janelaAtualizar, janelaDoMes } from "./entregasAcessorias.mjs";
+import { documentoParaConsulta, itensDasPaginas, janelaAtualizar, janelaDoMes, precisaAtualizar } from "./entregasAcessorias.mjs";
 
 export const ENTREGAS_NO_SERVIDOR = !!CONFIG.apiUrl;
 const CHAVE = "emDia:acessorias";
+const CHAVE_AUTO = "emDia:acessorias:auto";   // { ok: ISO da última atualização boa, falhou: ISO da última falha }
 
 function token() {
   try { const s = JSON.parse(localStorage.getItem("gf.sessao") || "null"); return (s && s.token) || ""; } catch (e) { return ""; }
@@ -32,6 +33,31 @@ function guardar(info) {
   try { localStorage.setItem(CHAVE, JSON.stringify(Object.assign({ em: new Date().toISOString() }, info))); } catch (e) { /* sem espaço: segue */ }
 }
 
+function lerAuto() { try { return JSON.parse(localStorage.getItem(CHAVE_AUTO) || "null") || {}; } catch (e) { return {}; } }
+function gravarAuto(o) { try { localStorage.setItem(CHAVE_AUTO, JSON.stringify(Object.assign(lerAuto(), o))); } catch (e) { /* segue */ } }
+/** Última atualização (manual ou automática) que deu certo, e se ficou mais de um dia sem atualizar. */
+export function estadoAuto(agora) {
+  const a = lerAuto();
+  return { ok: a.ok || "", lacuna: precisaAtualizar(agora || new Date(), a.ok, a.falhou).lacuna };
+}
+
+let emAndamento = null;
+/**
+ * Chamado ao abrir o Em Dia (e de tempos em tempos com a tela aberta): se faz 6 horas ou mais, atualiza do Acessórias
+ * por trás. Nunca roda duas ao mesmo tempo. Devolve o resultado, ou null quando não precisava (ou não há servidor).
+ */
+export function atualizarSeAntigo(agora) {
+  if (!ENTREGAS_NO_SERVIDOR) return Promise.resolve(null);
+  if (emAndamento) return emAndamento;
+  const a = lerAuto();
+  if (!precisaAtualizar(agora || new Date(), a.ok, a.falhou).atualizar) return Promise.resolve(null);
+  emAndamento = atualizarDoAcessorias()
+    .then((r) => Object.assign({ automatica: true }, r))
+    .catch((e) => { gravarAuto({ falhou: new Date().toISOString() }); throw e; })
+    .finally(() => { emAndamento = null; });
+  return emAndamento;
+}
+
 /** O que mudou no Acessórias desde ontem (todas as empresas), aplicado no Em Dia. */
 export async function atualizarDoAcessorias() {
   const j = janelaAtualizar(new Date());
@@ -39,6 +65,7 @@ export async function atualizarDoAcessorias() {
   const a = r.itens.length ? emDia.aplicarImportacao(r.itens) : { marcados: 0 };
   const info = { tipo: "atualizar", entregas: r.entregas, itens: r.itens.length, marcados: a.marcados, empresas: r.empresas, ignoradas: r.ignoradas };
   guardar(info);
+  gravarAuto({ ok: info.em || new Date().toISOString() });
   return info;
 }
 
