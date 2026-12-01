@@ -47,3 +47,18 @@ test("botão ? abre a categoria da tela", () => {
   assert.equal(A.categoriaDaRota("/"), "geral");
   assert.equal(A.categoriaDaRota("/ajuda"), "geral");
 });
+
+test("assistente entende do jeito que a pessoa pergunta", () => {
+  const primeira = (t, perm) => (A.perguntar(t, perm)[0] || {}).id;
+  assert.equal(primeira("onde vejo so as minhas obrigações pendentes?"), "emdia-minhas");
+  assert.equal(primeira("como puxo as entregas do acessorias"), "emdia-acessorias");
+  assert.equal(primeira("como puxo as entregs do acesorias"), "emdia-acessorias", "erro de digitação");
+  assert.equal(primeira("quero tirar a lista de alvarás numa planilha")?.startsWith("cad-"), true);
+  assert.deepEqual(A.perguntar("xyzw qwerty"), []);
+  assert.deepEqual(A.perguntar("o que é de"), [], "só palavras vazias");
+  const so = A.CATEGORIAS.filter((c) => c.id === "geral");
+  assert.ok(A.perguntar("entregas do acessorias", so).every((p) => p.categoria === "geral"));
+  const r = A.perguntar("planilha excel");
+  assert.equal(r[0].nota, 1);
+  assert.ok(r.every((p, i) => i === 0 || p.nota <= r[i - 1].nota));
+});
