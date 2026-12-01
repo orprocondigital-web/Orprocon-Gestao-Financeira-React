@@ -502,6 +502,92 @@ function Diario({ setorId, eu, setores }) {
   );
 }
 
+// ---------------------------------------------------------------- visão geral (gestor)
+/** Todos os setores no mês, a equipe somando os setores e as empresas mais atrasadas. Clicar num setor abre a grade dele. */
+function VisaoGeral({ mes, aoAbrirSetor }) {
+  const [svc, versao] = useEmDia();
+  const { aviso } = useAvisos();
+  const v = useMemo(() => svc.visaoGeral(mes), [svc, mes, versao]);   // eslint-disable-line
+  const cor = (p) => (p >= 90 ? "bg-credit" : p >= 60 ? "bg-warn" : "bg-debit");
+  const seta = (x) => (x === null ? <span className="text-muted">sem comparação</span>
+    : x > 0 ? <span className="text-credit font-semibold">▲ {x} pontos</span> : x < 0 ? <span className="text-debit font-semibold">▼ {-x} pontos</span> : <span className="text-muted">igual</span>);
+  const baixar = async () => {
+    try {
+      const XLSX = await carregarXlsx();
+      const p = (n) => n / 100;
+      const set = [["Setor", "Feitas", "Total", "% feito", "% mês anterior", "Atrasadas"]].concat(v.setores.map((s) => [s.nome, s.feitas, s.total, p(s.pct), s.pctAnterior === null ? "" : p(s.pctAnterior), s.atrasadas]));
+      set.push(["Total", v.feitas, v.total, p(v.pct), "", v.atrasadas]);
+      const eq = [["Pessoa", "Setores", "Empresas", "Feitas", "Total", "Pendentes", "Atrasadas", "% feito"]].concat(v.equipe.map((e) => [e.pessoa, e.setores.join(", "), e.empresas, e.feitas, e.total, e.pendentes, e.atrasadas, p(e.pct)]));
+      const at = [["Empresa", "Setor", "Responsável", "Atrasadas", "Obrigações"]].concat(v.maisAtrasadas.map((x) => [x.empresa, x.setor, x.responsavel, x.atrasadas, x.obrigacoes.join(", ")]));
+      const wb = XLSX.utils.book_new();
+      // colunas em %: Setores D e E; Equipe H
+      [[set, "Setores", ["D", "E"]], [eq, "Equipe", ["H"]], [at, "Mais atrasadas", []]].forEach(([dados, nome, cols]) => {
+        const ws = XLSX.utils.aoa_to_sheet(dados);
+        Object.keys(ws).forEach((k) => { if (k[0] !== "!" && typeof ws[k].v === "number" && cols.includes(k.replace(/\d+$/, "")) && !/^[A-Z]+1$/.test(k)) ws[k].z = "0%"; });
+        XLSX.utils.book_append_sheet(wb, ws, nome);
+      });
+      XLSX.writeFile(wb, "em-dia-visao-geral-" + mes + ".xlsx");
+    } catch (e) { aviso("Não consegui gerar o Excel: " + (e.message || e)); }
+  };
+  if (!v.total) return <p className="cartao p-6 text-[13.5px] text-muted">Nenhuma obrigação neste mês. Veja a aba Mês para importar ou cadastrar as obrigações dos setores.</p>;
+  return (
+    <div className="space-y-4">
+      <section className="cartao p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <strong className="text-[16px]">{v.pct}% feito no escritório</strong>
+          <span className="text-[13px] text-muted">{numero(v.feitas)} de {numero(v.total)} em {mesTexto(mes)}</span>
+          {v.atrasadas > 0 && <span className="text-[13px] font-semibold text-debit">{numero(v.atrasadas)} atrasada(s)</span>}
+          <button type="button" className="btn-contorno btn-sm ml-auto" onClick={baixar}>Baixar Excel</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {v.setores.map((s) => (
+            <button key={s.id} type="button" onClick={() => aoAbrirSetor(s.id)} title={"Abrir a grade de " + s.nome}
+              className="text-left rounded-xl border border-line bg-surface-2 hover:border-brand p-4 space-y-2">
+              <div className="flex items-baseline justify-between gap-2"><strong className="text-[14.5px]">{s.nome}</strong><span className="text-[22px] font-bold tabular-nums">{s.pct}%</span></div>
+              <div className="h-2 rounded-full bg-line overflow-hidden"><div className={"h-full " + cor(s.pct)} style={{ width: s.pct + "%" }} /></div>
+              <div className="flex flex-wrap justify-between gap-2 text-[12.5px]">
+                <span className="text-muted">{numero(s.feitas)} de {numero(s.total)} · {numero(s.empresas)} empresas</span>
+                <span>{seta(s.variacao)}</span>
+              </div>
+              {s.atrasadas > 0 && <span className="block text-[12.5px] font-semibold text-debit">{numero(s.atrasadas)} atrasada(s)</span>}
+            </button>
+          ))}
+        </div>
+        <p className="text-[12px] text-muted">Comparação com {mesTexto(v.mesAnterior)}. Clique num setor para abrir a grade dele.</p>
+      </section>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section className="cartao overflow-x-auto">
+          <h3 className="px-4 pt-4 pb-2 text-[14.5px] font-semibold">Equipe (todos os setores)</h3>
+          <table className="w-full text-[13px]">
+            <thead><tr className="text-muted text-left border-b border-line">{["Pessoa", "Setores", "Feitas", "Pendentes", "Atrasadas"].map((t, i) => <th key={t} className={"px-3 py-2 font-medium " + (i > 1 ? "text-right" : "")}>{t}</th>)}</tr></thead>
+            <tbody>{v.equipe.map((e) => (
+              <tr key={e.pessoa} className="border-b border-line last:border-0">
+                <td className={"px-3 py-2 " + (e.pessoa === "(sem responsável)" ? "text-muted italic" : "font-medium")}>{e.pessoa}</td>
+                <td className="px-3 py-2 text-muted">{e.setores.join(", ")}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{numero(e.feitas)}/{numero(e.total)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{numero(e.pendentes)}</td>
+                <td className={"px-3 py-2 text-right tabular-nums " + (e.atrasadas ? "text-debit font-semibold" : "text-muted")}>{numero(e.atrasadas)}</td>
+              </tr>))}</tbody>
+          </table>
+        </section>
+        <section className="cartao overflow-x-auto">
+          <h3 className="px-4 pt-4 pb-2 text-[14.5px] font-semibold">Mais atrasadas{v.totalAtrasos > v.maisAtrasadas.length ? " (10 de " + numero(v.totalAtrasos) + ")" : ""}</h3>
+          {!v.maisAtrasadas.length ? <p className="px-4 pb-4 text-[13px] text-credit">Nenhuma obrigação atrasada neste mês.</p> : (
+            <table className="w-full text-[13px]">
+              <thead><tr className="text-muted text-left border-b border-line">{["Empresa", "Setor", "Responsável", "Obrigações"].map((t) => <th key={t} className="px-3 py-2 font-medium">{t}</th>)}</tr></thead>
+              <tbody>{v.maisAtrasadas.map((x, i) => (
+                <tr key={i} className="border-b border-line last:border-0 cursor-pointer hover:bg-surface-2" onClick={() => aoAbrirSetor(x.setorId)}>
+                  <td className="px-3 py-2 font-medium">{x.empresa}</td><td className="px-3 py-2 text-muted">{x.setor}</td>
+                  <td className="px-3 py-2">{x.responsavel || <span className="text-muted italic">sem responsável</span>}</td>
+                  <td className="px-3 py-2 text-debit">{x.obrigacoes.join(", ")}</td>
+                </tr>))}</tbody>
+            </table>)}
+        </section>
+      </div>
+    </div>
+  );
+}
+
 export default function EmDia() {
   const [svc, versao] = useEmDia();
   const { usuario } = useAuth();
@@ -539,10 +625,12 @@ export default function EmDia() {
             <button type="button" className="btn-fantasma h-9 w-9 p-0" onClick={() => setMes(somarMes(mes, 1))} aria-label="Próximo mês">›</button>
           </div>
         )}
-        <Segmentado pequeno rotulo="Setor" valor={setor.id} aoMudar={setSetor} opcoes={setores.map((s) => [s.id, s.nome])} />
+        {aba !== "geral" && <Segmentado pequeno rotulo="Setor" valor={setor.id} aoMudar={setSetor} opcoes={setores.map((s) => [s.id, s.nome])} />}
         <div className="flex-1" />
-        <Segmentado pequeno rotulo="Ver" valor={aba} aoMudar={setAba} opcoes={[["grade", "Mês"], ["ano", "Ano"], ["bastao", "Passagem de bastão"], ["diario", "Diário"]]} />
+        <Segmentado pequeno rotulo="Ver" valor={aba} aoMudar={setAba} opcoes={[["geral", "Visão geral"], ["grade", "Mês"], ["ano", "Ano"], ["bastao", "Passagem de bastão"], ["diario", "Diário"]]} />
       </div>
+      {aba === "geral" && (vazio ? <p className="text-[13.5px] text-muted">Nenhuma empresa cadastrada ainda. Veja a aba Mês para importar ou carregar a demonstração.</p>
+        : <VisaoGeral mes={mes} aoAbrirSetor={(id) => { setSetor(id); setAba("grade"); }} />)}
       {aba === "grade" && (<>
         {vazio ? (
           <div className="cartao p-10 text-center space-y-3">
