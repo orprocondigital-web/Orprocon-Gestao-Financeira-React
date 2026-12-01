@@ -72,6 +72,22 @@ export function janelaAtualizar(hoje) {
     desde: iso(new Date(h.getFullYear(), h.getMonth(), h.getDate() - 1)) };
 }
 
+/**
+ * Atualização automática: precisa buscar agora? ultima / falhou: ISO da última atualização boa e da última falha.
+ * Busca quando nunca buscou ou faz 6 horas ou mais; depois de uma falha, espera 1 hora para tentar de novo.
+ * lacuna: a última foi antes de ontem (o Acessórias só informa o que mudou hoje e ontem), então pode ter ficado algo
+ * para trás — nesse caso vale carregar o mês inteiro.
+ */
+export function precisaAtualizar(agora, ultima, falhou) {
+  const t = (x) => (x ? new Date(x).getTime() : NaN);
+  const h = (agora || new Date()).getTime(), u = t(ultima), f = t(falhou);
+  const HORA = 3600 * 1000;
+  const ontem = new Date(agora || new Date()); ontem.setHours(0, 0, 0, 0); ontem.setDate(ontem.getDate() - 1);
+  const lacuna = !isNaN(u) && u < ontem.getTime();
+  if (!isNaN(f) && h - f < HORA && (isNaN(u) || f > u)) return { atualizar: false, lacuna };
+  return { atualizar: isNaN(u) || h - u >= 6 * HORA, lacuna };
+}
+
 /** Janela de prazos para carregar uma competência inteira ("AAAA-MM"): do início do mês até 3 meses depois. */
 export function janelaDoMes(mes) {
   const a = Number(mes.slice(0, 4)), m = Number(mes.slice(5, 7));

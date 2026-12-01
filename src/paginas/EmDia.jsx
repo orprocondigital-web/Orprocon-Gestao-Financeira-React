@@ -5,7 +5,7 @@ import { ATALHOS_MESES, VENCE_DEPOIS, ehMesmaPessoa, setorDoDepartamento, textoR
 import { MESES, REGIMES, TIPOS_LUCRO_REAL } from "../lib/depCadastro.mjs";
 import { carregarXlsx } from "../lib/leitores.js";
 import { useEmDia } from "../lib/useEmDia.js";
-import { ENTREGAS_NO_SERVIDOR, atualizarDoAcessorias, carregarMesDoAcessorias, ultimaBusca } from "../lib/entregasServidor.js";
+import { ENTREGAS_NO_SERVIDOR, atualizarDoAcessorias, atualizarSeAntigo, carregarMesDoAcessorias, estadoAuto, ultimaBusca } from "../lib/entregasServidor.js";
 import { useAuth } from "../lib/auth.jsx";
 import { minhaCarteiraAcessorias } from "../lib/acessoriasServidor.js";
 import { lerBuffer, lerPlanilha } from "../lib/leitores.js";
@@ -556,7 +556,7 @@ function BarraAcessorias({ mes }) {
 
 // ---------------------------------------------------------------- visão geral (gestor)
 /** Todos os setores no mês, a equipe somando os setores e as empresas mais atrasadas. Clicar num setor abre a grade dele. */
-function VisaoGeral({ mes, aoAbrirSetor }) {
+function VisaoGeral({ mes, aoAbrirSetor, auto }) {
   const [svc, versao] = useEmDia();
   const { aviso } = useAvisos();
   const v = useMemo(() => svc.visaoGeral(mes), [svc, mes, versao]);   // eslint-disable-line
@@ -581,11 +581,11 @@ function VisaoGeral({ mes, aoAbrirSetor }) {
       XLSX.writeFile(wb, "em-dia-visao-geral-" + mes + ".xlsx");
     } catch (e) { aviso("Não consegui gerar o Excel: " + (e.message || e)); }
   };
-  if (!v.total) return (<div className="space-y-4"><BarraAcessorias mes={mes} />
+  if (!v.total) return (<div className="space-y-4"><BarraAcessorias key={auto ? auto.ok : ""} mes={mes} />
     <p className="cartao p-6 text-[13.5px] text-muted">Nenhuma obrigação neste mês. Veja a aba Mês para importar ou cadastrar as obrigações dos setores.</p></div>);
   return (
     <div className="space-y-4">
-      <BarraAcessorias mes={mes} />
+      <BarraAcessorias key={auto ? auto.ok : ""} mes={mes} />
       <section className="cartao p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <strong className="text-[16px]">{v.pct}% feito no escritório</strong>
@@ -639,6 +639,43 @@ function VisaoGeral({ mes, aoAbrirSetor }) {
         </section>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- atualização automática do Acessórias
+/** Ao abrir o Em Dia e a cada 30 minutos com a tela aberta: se a última atualização tem 6 horas ou mais, busca por trás. */
+function useAtualizacaoAutomatica() {
+  const [estado, setEstado] = useState(() => ({ fase: "", ...estadoAuto() }));
+  useEffect(() => {
+    if (!ENTREGAS_NO_SERVIDOR) return undefined;
+    let vivo = true;
+    const tentar = () => {
+      const p = atualizarSeAntigo();
+      p.then((r) => { if (r && vivo) setEstado({ fase: "ok", r, ...estadoAuto() }); }).catch((e) => { if (vivo) setEstado((x) => ({ ...x, fase: "erro", erro: e.message })); });
+      // só mostra "atualizando" quando de fato saiu para buscar
+      Promise.race([p.then((r) => r), new Promise((ok) => setTimeout(() => ok("buscando"), 50))])
+        .then((x) => { if (x === "buscando" && vivo) setEstado((y) => ({ ...y, fase: "buscando" })); }).catch(() => {});
+    };
+    tentar();
+    const id = setInterval(tentar, 30 * 60 * 1000);
+    return () => { vivo = false; clearInterval(id); };
+  }, []);
+  return estado;
+}
+
+function AvisoAutomatico({ estado }) {
+  if (!ENTREGAS_NO_SERVIDOR) return null;
+  const hora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  let texto, cor = "text-muted";
+  if (estado.fase === "buscando") texto = "Acessórias: atualizando sozinho…";
+  else if (estado.fase === "erro") { texto = "Acessórias: não consegui atualizar agora (" + estado.erro + "). Tento de novo em 1 hora."; cor = "text-debit"; }
+  else if (estado.fase === "ok" && estado.r) texto = "Acessórias: atualizado às " + hora(estado.ok) + (estado.r.marcados ? " · " + numero(estado.r.marcados) + " entrega(s) marcada(s) como feitas" : " · nada novo");
+  else if (estado.ok) texto = "Acessórias: atualizado em " + hora(estado.ok) + ". Atualiza sozinho a cada 6 horas.";
+  else texto = "Acessórias: ainda não atualizado neste navegador.";
+  return (
+    <p className={"text-[12.5px] " + cor} aria-live="polite">{texto}
+      {estado.lacuna && estado.fase !== "ok" && <span className="text-warn"> Ficou mais de um dia sem atualizar: para não perder nada, use Carregar o mês inteiro na Visão geral.</span>}
+    </p>
   );
 }
 
@@ -726,6 +763,7 @@ export default function EmDia() {
   const setor = setores.find((s) => s.id === setorId) || setores[0];
   const eu = usuario ? { nome: usuario.nome, email: usuario.email } : null;
   const vazio = !svc.empresas().length;
+  const auto = useAtualizacaoAutomatica();
   const demo = () => aviso(svc.carregarDemonstracao(Inicio.vencimentosExemplo(svc.hoje()).clientes) ? "Demonstração carregada: responsáveis, situações e anotações fictícias." : "Já há dados: a demonstração só entra quando o Em Dia está vazio.");
   const limpar = async () => {
     if (!(await confirmar({ titulo: "Limpar o Em Dia?", perigo: true, botao: "Limpar",
@@ -753,7 +791,8 @@ export default function EmDia() {
         <Segmentado pequeno rotulo="Ver" valor={aba} aoMudar={setAba} opcoes={[["minhas", "Minhas entregas"], ["geral", "Visão geral"], ["grade", "Mês"], ["ano", "Ano"], ["bastao", "Passagem de bastão"], ["diario", "Diário"]]} />
       </div>
       {aba === "geral" && (vazio ? <p className="text-[13.5px] text-muted">Nenhuma empresa cadastrada ainda. Veja a aba Mês para importar ou carregar a demonstração.</p>
-        : <VisaoGeral mes={mes} aoAbrirSetor={(id) => { setSetor(id); setAba("grade"); }} />)}
+        : <VisaoGeral mes={mes} auto={auto} aoAbrirSetor={(id) => { setSetor(id); setAba("grade"); }} />)}
+      {!vazio && <AvisoAutomatico estado={auto} />}
       {aba === "minhas" && (vazio ? <p className="text-[13.5px] text-muted">Nenhuma empresa cadastrada ainda. Veja a aba Mês para importar ou carregar a demonstração.</p>
         : <MinhasEntregas mes={mes} eu={eu} />)}
       {aba === "grade" && (<>
