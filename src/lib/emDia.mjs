@@ -131,7 +131,9 @@ export function criarEmDia(deps) {
     return {
       setores: Array.isArray(e.setores) && e.setores.length ? e.setores : SETORES_PADRAO.map((s) => Object.assign({}, s, { obrigacoes: s.obrigacoes.slice() })),
       responsaveis: e.responsaveis || {}, histResp: e.histResp || {}, status: e.status || {}, obs: e.obs || {}, ocultas: e.ocultas || {}, regras: e.regras || {}, fechados: e.fechados || {},
-      diario: Array.isArray(e.diario) ? e.diario : [], bastao: Array.isArray(e.bastao) ? e.bastao : []
+      diario: Array.isArray(e.diario) ? e.diario : [], bastao: Array.isArray(e.bastao) ? e.bastao : [],
+      // entregas do Acessórias: quais obrigações vieram de lá (por setor) e, por mês/empresa/setor, as que a empresa tem (com o prazo)
+      acessObr: e.acessObr || {}, acess: e.acess || {}
     };
   }
   function gravar(d) { ls.setItem(CHAVE, JSON.stringify(d)); avisar(); }
@@ -318,9 +320,15 @@ export function criarEmDia(deps) {
     let semObrigacao = 0;
     let linhas = empresas().filter((c) => !ocultas.has(c.id) && ativaNoMes(c, mes)).map((c) => {
       const s = (st[c.id] || {})[setor.id] || {};
+      const doAcess = ((((d.acess[mes] || {})[c.id]) || {})[setor.id]) || null;
       const celulas = setor.obrigacoes.map((o) => {
-        const status = (s[o] || {}).s || "", vale = obrigacaoVale(setor.regras[o], c, mes);
-        return { obrigacao: o, vale, status, por: (s[o] || {}).por || "", em: (s[o] || {}).em || "", vencimento: vencs[o], atrasada: vale && !status && !!vencs[o] && hojeIso > vencs[o] };
+        const k = chaveNome(o);
+        // obrigação que veio do Acessórias só vale para a empresa que a tem lá; o prazo é o de lá
+        const deLa = !!(d.acessObr[setor.id] || {})[k];
+        const prazo = deLa && doAcess && typeof doAcess[k] === "string" ? doAcess[k] : "";
+        const status = (s[o] || {}).s || "", vale = obrigacaoVale(setor.regras[o], c, mes) && (!deLa || !!(doAcess && k in doAcess));
+        const venc = prazo || vencs[o];
+        return { obrigacao: o, vale, status, por: (s[o] || {}).por || "", em: (s[o] || {}).em || "", vencimento: venc, atrasada: vale && !status && !!venc && hojeIso > venc };
       });
       const valem = celulas.filter((x) => x.vale && x.status !== "na");
       const feitas = valem.filter((x) => x.status === "feito").length;
@@ -617,6 +625,13 @@ export function criarEmDia(deps) {
       if (!s.obrigacoes.some((o) => chaveNome(o) === chaveNome(it.obrigacao))) s.obrigacoes.push(it.obrigacao);
       const obr = s.obrigacoes.find((o) => chaveNome(o) === chaveNome(it.obrigacao));
       const c = empresaPara(it.empresa, it.cnpj, true);
+      if (it.origem === "acessorias") {
+        const k = chaveNome(obr);
+        (d.acessObr[s.id] = d.acessObr[s.id] || {})[k] = true;
+        const m = d.acess[it.mes] = d.acess[it.mes] || {};
+        const e = m[c.id] = m[c.id] || {};
+        (e[s.id] = e[s.id] || {})[k] = it.prazo || "";
+      }
       if (it.responsavel && !((d.responsaveis[s.id] || {})[c.id])) gravarResp(d, s.id, c.id, it.responsavel, "");
       if (it.status && !it.vazio) {
         const st = celulasDe(d, it.mes, c.id, s.id);
@@ -672,7 +687,7 @@ export function criarEmDia(deps) {
   function limpar() {
     const antes = ls.getItem(CHAVE);
     const d = dados();
-    ls.setItem(CHAVE, JSON.stringify({ setores: d.setores, regras: d.regras }));   // responsáveis e histórico saem junto
+    ls.setItem(CHAVE, JSON.stringify({ setores: d.setores, regras: d.regras, acessObr: d.acessObr }));   // responsáveis e histórico saem junto
     avisar();
     return () => { if (antes !== null) { ls.setItem(CHAVE, antes); avisar(); } };
   }

@@ -62,3 +62,18 @@ test("itens entram no Em Dia pela importação de sempre", async () => {
   assert.equal(c.status, "feito");
   assert.equal(g.linhas[0].responsavel, "Ana Exemplo");
 });
+
+test("obrigação do Acessórias só conta para quem tem; prazo de lá define o atraso", async () => {
+  const E = await import("../src/lib/emDia.mjs");
+  const ls = { "painelVencimentos:v1": JSON.stringify({ clientes: [
+    { id: "c1", nome: "Alfa Comércio Ltda", documento: "11.111.111/0001-11" }, { id: "c2", nome: "Beta Serviços ME", documento: "22.222.222/0001-22" }], documentos: [] }) };
+  const svc = E.criarEmDia({ ls: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } }, agora: () => new Date(2026, 11, 20) });
+  const r = A.itensDasPaginas({ paginas: [[{ Identificador: "11.111.111/0001-11", Razao: "Alfa Comércio Ltda", Entregas: [
+    ent({ Nome: "eSocial", EntCompetencia: "11/2026", EntDtPrazo: "2026-12-15" })] }]] });
+  svc.aplicarImportacao(r.itens);
+  const g = svc.grade("2026-11", "dp");
+  const cel = (empresa) => g.linhas.find((l) => l.empresa.nome === empresa).celulas.find((x) => x.obrigacao === "eSocial");
+  assert.deepEqual([cel("Alfa Comércio Ltda").vale, cel("Alfa Comércio Ltda").vencimento, cel("Alfa Comércio Ltda").atrasada], [true, "2026-12-15", true]);
+  assert.equal(cel("Beta Serviços ME").vale, false, "Beta não tem eSocial no Acessórias: não conta");
+  assert.equal(svc.grade("2026-10", "dp").linhas.every((l) => !l.celulas.find((x) => x.obrigacao === "eSocial").vale), true, "outro mês sem dados: não conta");
+});
