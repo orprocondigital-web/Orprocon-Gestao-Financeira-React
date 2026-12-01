@@ -59,7 +59,7 @@ export function itensDasPaginas(resposta) {
       if (!mes) { ign.semCompetencia++; return; }
       cnpjs.add(txt(emp.Identificador));
       itens.push({ obrigacao: txt(e.Nome), empresa: txt(emp.Razao) || txt(emp.Fantasia) || txt(emp.Identificador), cnpj: txt(emp.Identificador),
-        status: situacao(e), departamento, setor, responsavel: txt(cfg.RespEntrega || e.RespEntrega), mes, prazo: dataIso(e.EntDtPrazo) });
+        status: situacao(e), departamento, setor, responsavel: txt(cfg.RespEntrega || e.RespEntrega), mes, prazo: dataIso(e.EntDtPrazo), origem: "acessorias" });
     });
   }));
   return { itens: itens.filter((i) => i.obrigacao), ignoradas: ign, empresas: cnpjs.size, entregas };
