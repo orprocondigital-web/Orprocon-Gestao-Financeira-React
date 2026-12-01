@@ -85,6 +85,7 @@ export const PERGUNTAS = [
   P("emdia-visao-geral", "emdia", "Como vejo todos os setores de uma vez?", "Na aba Visão geral do Em Dia: o % feito de cada setor no mês (comparando com o mês anterior), a equipe somando todos os setores (feitas, pendentes e atrasadas por pessoa) e as empresas mais atrasadas. Clique num setor ou numa empresa para abrir a grade. Dá para baixar em Excel.", "gestor visao geral todos setores equipe atrasadas", "/em-dia"),
   P("emdia-acessorias", "emdia", "Como trago do Acessórias o que já foi entregue?", "Na Visão geral do Em Dia, use Atualizar do Acessórias: traz o que mudou desde ontem em todas as empresas (o Acessórias só informa as alterações de hoje e de ontem, então vale clicar todo dia). Para uma competência inteira, use Carregar o mês inteiro: busca empresa por empresa e leva uns 15 minutos com mil empresas. Entregue vira Feito, dispensada vira N/A; só entram as obrigações do Contábil, Fiscal e Pessoal. O que já está Feito não é desfeito.", "acessorias entregas atualizar automatico sincronizar", "/em-dia"),
   P("emdia-minhas", "emdia", "Onde vejo só o que é meu?", "Na aba Minhas entregas do Em Dia. As empresas vêm do Acessórias, pelo mesmo e-mail do seu login (você é o responsável lá); se o Acessórias não responder, valem as empresas em que seu nome está como responsável na grade. Aparece o que falta no mês e o que ficou atrasado do mês anterior, com as atrasadas primeiro. O botão Feito marca na hora. Em Ver de dá para olhar as entregas de outra pessoa.", "minhas entregas meu pendente responsavel carteira", "/em-dia"),
+  P("emdia-bastao", "emdia", "Alguém saiu de férias ou faltou: como outra pessoa assume?", "Na aba Passagem de bastão do Em Dia: escolha o setor, quem sai e quem assume. As empresas com pendência no mês passam para quem assume. Quando a pessoa volta, use Devolver. No Diário fica o que cada um anotou, para saber onde parou.", "ferias falta ausencia substituir assumir cobrir bastao", "/em-dia"),
   P("emdia-importar", "emdia", "Dá para importar o controle que já temos?", "Sim: o CSV de gestão de entregas (Obrigação, Empresa, Status, Departamento, Responsável, Competência) ou a planilha de controle (empresas nas linhas, obrigações nas colunas). O que já está como Feito não é desfeito.", "importar csv planilha entregas", "/em-dia"),
 
   // ── Controle de horas
@@ -131,4 +132,109 @@ export function buscar(texto, categoria, permitidas) {
   const ok = new Set((permitidas || CATEGORIAS).map((c) => c.id));
   return PERGUNTAS.filter((p) => ok.has(p.categoria) && (!categoria || p.categoria === categoria)
     && termos.every((t) => normal(p.pergunta + " " + p.resposta + " " + p.palavras).includes(t)));
+}
+
+// ---------------------------------------------------------------- assistente (busca inteligente, sem IA paga)
+/*
+ * "Pergunte do seu jeito": acha a resposta mesmo com outras palavras, plural, erro de digitação ou sinônimo.
+ * Tudo no navegador, sem servidor e sem custo. Ranking BM25 (o mesmo princípio dos buscadores):
+ * palavra rara vale mais que palavra comum, e acerto na pergunta vale mais que na resposta.
+ */
+const PARADAS = new Set(("a o e de da do das dos em no na nos nas um uma uns umas para pra pro por com sem que qual quais como " +
+  "onde quando quem eu meu minha meus minhas se ja nao sim ou ao aos as os isso esse essa este esta tem ter ser e foi vai " +
+  "fazer faco faz posso pode consigo dar da mais muito tudo sobre la aqui ele ela eles elas voce voces seu sua").split(" "));
+
+/** Grupos de palavras que querem dizer a mesma coisa (sem acento, minúsculas). */
+const SINONIMOS = [
+  ["senha", "login", "entrar", "acesso", "acessar", "logar"],
+  ["nota", "notas", "nfe", "nfce", "xml", "cupom", "documento"],
+  ["atrasada", "atraso", "atrasado", "vencida", "vencido", "pendente", "pendencia", "falta"],
+  ["feito", "feita", "entregue", "entrega", "concluido", "pronto", "baixa"],
+  ["excel", "planilha", "xlsx", "exportar", "baixar", "relatorio"],
+  ["importar", "subir", "carregar", "enviar", "trazer", "upload"],
+  ["empresa", "empresas", "cliente", "clientes", "cnpj"],
+  ["usuario", "usuarios", "pessoa", "funcionario", "colaborador", "equipe"],
+  ["responsavel", "carteira", "dono", "meu", "minhas"],
+  ["acessorias", "sincronizar", "automatico", "integracao"],
+  ["erro", "problema", "falha", "travou", "nao funciona", "bug"],
+  ["imposto", "tributo", "aliquota"],
+  ["vencimento", "prazo", "validade", "vence"],
+  ["alvara", "licenca", "cnd", "certidao"],
+  ["ferias", "bastao", "substituir", "assumir", "cobrir"]
+];
+const GRUPO = new Map();
+SINONIMOS.forEach((g, i) => g.forEach((p) => GRUPO.set(raiz(p), "~" + i)));
+
+/** Raiz simples da palavra: tira plural e terminações comuns e fica com até 6 letras (empresas → empres). */
+function raiz(p) {
+  let r = normal(p).replace(/[^a-z0-9]/g, "");
+  if (r.length > 4) r = r.replace(/(coes|cao|mente|ando|endo|indo|ados|adas|idos|idas|ado|ada|ido|ida|ar|er|ir|es|s)$/, "");
+  return r.slice(0, 6);
+}
+function tokens(texto) {
+  return normal(texto).split(/[^a-z0-9]+/).filter((t) => t && !PARADAS.has(t)).map(raiz).filter((t) => t.length > 1);
+}
+/** Distância de edição até 1 (troca, falta ou sobra de uma letra): para erro de digitação. */
+function quase(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+  let i = 0, j = 0, dif = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++dif > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return dif + (a.length - i) + (b.length - j) <= 1;
+}
+
+let indice = null;
+function montarIndice() {
+  const docs = PERGUNTAS.map((p) => {
+    const campos = [[p.pergunta, 3], [p.palavras, 2], [p.resposta, 1]];
+    const tf = new Map();
+    campos.forEach(([t, peso]) => tokens(t).forEach((k) => {
+      [k, GRUPO.get(k)].filter(Boolean).forEach((x) => tf.set(x, (tf.get(x) || 0) + peso));
+    }));
+    let tam = 0; tf.forEach((v) => { tam += v; });
+    return { p, tf, tam };
+  });
+  const df = new Map();
+  docs.forEach((d) => d.tf.forEach((_, k) => df.set(k, (df.get(k) || 0) + 1)));
+  const media = docs.reduce((s, d) => s + d.tam, 0) / (docs.length || 1);
+  const vocab = Array.from(df.keys()).filter((k) => k[0] !== "~");
+  return { docs, df, media, vocab, n: docs.length };
+}
+
+/**
+ * Pergunta livre → respostas da Ajuda em ordem de relevância: [{ ...pergunta, nota }] (nota de 0 a 1, a melhor = 1).
+ * Só entram as categorias permitidas; fica de fora o que acertou muito pouco.
+ */
+export function perguntar(texto, permitidas, limite) {
+  if (!indice) indice = montarIndice();
+  const { docs, df, media, vocab, n } = indice;
+  const ok = new Set((permitidas || CATEGORIAS).map((c) => c.id));
+  // cada palavra da pergunta vira: ela mesma, a correção (se estiver escrita errado) e o grupo de sinônimos
+  const termos = [];
+  tokens(texto).forEach((t) => {
+    let k = t;
+    if (!df.has(k)) k = vocab.find((v) => quase(v, t)) || t;
+    termos.push([k, 1]);
+    const g = GRUPO.get(k) || GRUPO.get(t);
+    if (g) termos.push([g, 0.6]);
+  });
+  if (!termos.length) return [];
+  const k1 = 1.2, b = 0.75;
+  const notas = docs.filter((d) => ok.has(d.p.categoria)).map((d) => {
+    let s = 0;
+    termos.forEach(([t, peso]) => {
+      const f = d.tf.get(t);
+      if (!f) return;
+      const idf = Math.log(1 + (n - df.get(t) + 0.5) / (df.get(t) + 0.5));
+      s += peso * idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.tam / media));
+    });
+    return { d, s };
+  }).filter((x) => x.s > 0).sort((x, y) => y.s - x.s);
+  if (!notas.length) return [];
+  const topo = notas[0].s;
+  return notas.filter((x) => x.s >= topo * 0.35).slice(0, limite || 6).map((x) => Object.assign({}, x.d.p, { nota: Math.round(x.s / topo * 100) / 100 }));
 }

@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../lib/auth.jsx";
-import { buscar, categoriasVisiveis } from "../lib/ajuda.mjs";
+import { buscar, categoriasVisiveis, perguntar } from "../lib/ajuda.mjs";
 
 export default function Ajuda() {
   const { pode, usuario } = useAuth();
@@ -15,7 +15,9 @@ export default function Ajuda() {
   const categoria = visiveis.some((c) => c.id === pedida) ? pedida : "";
   const [texto, setTexto] = useState("");
   const [aberta, setAberta] = useState(params.get("p") || "");
-  const lista = useMemo(() => buscar(texto, texto ? "" : categoria, visiveis), [texto, categoria, visiveis]);
+  // com texto: o assistente ordena pela relevância (entende plural, sinônimo e erro de digitação); sem texto: o módulo escolhido
+  const lista = useMemo(() => (texto.trim() ? perguntar(texto, visiveis, 8) : buscar("", categoria, visiveis)), [texto, categoria, visiveis]);
+  const melhor = texto.trim() && lista.length ? lista[0] : null;
   const escolher = (id) => { const p = new URLSearchParams(params); if (id) p.set("m", id); else p.delete("m"); p.delete("p"); setParams(p, { replace: true }); };
   const titulo = (id) => (visiveis.find((c) => c.id === id) || {}).titulo || "";
 
@@ -24,10 +26,10 @@ export default function Ajuda() {
       <section className="cartao p-5 space-y-3">
         <div>
           <h2 className="text-[18px] font-semibold">Em que posso ajudar?</h2>
-          <p className="text-[13px] text-muted">Perguntas sobre os módulos que você usa. Digite uma palavra ou escolha o módulo.</p>
+          <p className="text-[13px] text-muted">Escreva a dúvida com as suas palavras ou escolha o módulo.</p>
         </div>
-        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ex.: alvará, senha, não calculado, empresas que vê…"
-          aria-label="Buscar na ajuda" className="w-full" autoFocus />
+        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Pergunte do seu jeito. Ex.: como vejo só as minhas pendências?"
+          aria-label="Pergunte à ajuda" className="w-full" autoFocus />
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Módulos">
           <button type="button" role="tab" aria-selected={!categoria} onClick={() => escolher("")}
             className={"btn-sm " + (!categoria ? "btn-primario" : "btn-contorno")}>Todos</button>
@@ -36,12 +38,24 @@ export default function Ajuda() {
               className={"btn-sm " + (categoria === c.id ? "btn-primario" : "btn-contorno")}>{c.titulo}</button>
           ))}
         </div>
-        {texto && categoria && <p className="text-[12.5px] text-muted">Buscando em todos os módulos.</p>}
+        {texto && categoria && <p className="text-[12.5px] text-muted">Procurando em todos os módulos.</p>}
       </section>
 
-      <section className="cartao divide-y divide-line" aria-live="polite">
+      {melhor && (
+        <section className="cartao p-5 space-y-2 border-brand" aria-live="polite">
+          <span className="block text-[12px] font-semibold uppercase tracking-wide text-brand">Resposta mais provável</span>
+          <strong className="block text-[15px]">{melhor.pergunta}</strong>
+          <p className="text-[14px] text-ink-2">{melhor.resposta}</p>
+          <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-muted">
+            <span>{titulo(melhor.categoria)}</span>
+            {melhor.tela && <Link to={melhor.tela} className="font-semibold text-brand hover:underline">Ir para a tela →</Link>}
+          </div>
+        </section>
+      )}
+      {melhor && lista.length > 1 && <h3 className="text-[13px] font-semibold text-muted">Outras parecidas</h3>}
+      {(!melhor || lista.length > 1) && <section className="cartao divide-y divide-line">
         {lista.length === 0 && <p className="p-5 text-[13.5px] text-muted">Nada encontrado. Tente outra palavra ou fale com o suporte (botão Suporte, no canto da tela).</p>}
-        {lista.map((p) => {
+        {(melhor ? lista.slice(1) : lista).map((p) => {
           const abre = aberta === p.id;
           return (
             <div key={p.id} id={"ajuda-" + p.id}>
@@ -62,7 +76,7 @@ export default function Ajuda() {
             </div>
           );
         })}
-      </section>
+      </section>}
       <p className="text-[12.5px] text-muted">Não achou? Use o botão <strong>Suporte</strong>, no canto da tela: ele já envia a tela em que você está.</p>
     </div>
   );
