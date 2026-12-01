@@ -521,6 +521,40 @@ export function criarEmDia(deps) {
     return { mes, mesAnterior, feitas, total, pct: pctDe(feitas, total), atrasadas, setores: setoresV, equipe: lista, maisAtrasadas: atrasos.slice(0, 10), totalAtrasos: atrasos.length };
   }
 
+  /**
+   * Minhas entregas: o que está pendente para uma pessoa no mês (e o que sobrou do mês anterior), do mais urgente
+   * para o menos. quem: { pessoa: { nome, email }, carteira: { [setorId]: Set de CNPJs (só números) } | null }.
+   * Com a carteira (vinda do Acessórias pelo e-mail), vale a carteira; sem ela, o nome do responsável na grade.
+   */
+  function minhasEntregas(mes, quem) {
+    const q = quem || {};
+    const [a, m] = mes.split("-").map(Number);
+    const ant = new Date(a, m - 2, 1);
+    const meses = [ant.getFullYear() + "-" + String(ant.getMonth() + 1).padStart(2, "0"), mes];
+    const minha = (setorId, l) => {
+      const set = q.carteira && q.carteira[setorId];
+      if (set && set.size) return set.has(digitos(l.empresa.documento));
+      return !!l.responsavel && ehMesmaPessoa(l.responsavel, q.pessoa);
+    };
+    const itens = [];
+    let feitas = 0, total = 0, empresas = new Set();
+    dados().setores.forEach((s) => meses.forEach((mm) => {
+      grade(mm, s.id).linhas.filter((l) => minha(s.id, l)).forEach((l) => {
+        l.celulas.filter((c) => c.vale && c.status !== "na").forEach((c) => {
+          if (mm === mes) { total++; if (c.status === "feito") feitas++; empresas.add(l.empresa.id); }
+          if (c.status === "feito") return;
+          if (mm !== mes && !c.atrasada) return;          // do mês anterior, só o que ficou atrasado
+          itens.push({ mes: mm, setorId: s.id, setor: s.nome, empresaId: l.empresa.id, empresa: l.empresa.nome, documento: l.empresa.documento || "",
+            obrigacao: c.obrigacao, vencimento: c.vencimento || "", atrasada: c.atrasada });
+        });
+      });
+    }));
+    itens.sort((x, y) => (y.atrasada - x.atrasada) || ((x.vencimento || "9999") < (y.vencimento || "9999") ? -1 : (x.vencimento || "9999") > (y.vencimento || "9999") ? 1 : 0)
+      || x.empresa.localeCompare(y.empresa, "pt-BR"));
+    return { mes, itens, feitas, total, pendentes: total - feitas, atrasadas: itens.filter((i) => i.atrasada).length, empresas: empresas.size,
+      pct: total ? Math.round(feitas / total * 100) : 0 };
+  }
+
   // ------------------------------------------------------------ passagem de bastão
   /** Quem saiu passa as empresas com pendência (no setor e mês) para quem assume. Devolve quantas e um desfazer. */
   function passarBastao(mes, setorId, de, para, motivo) {
@@ -694,7 +728,7 @@ export function criarEmDia(deps) {
 
   return {
     hoje, mesPadrao, setores, salvarObrigacoes, empresas, empresaPara, ocultar, responsavel, todosResponsaveis, definirResponsavel, definirResponsaveis, historicoResponsavel, importarHistorico,
-    definirStatus, definirObs, grade, anual, pessoas, resumo, visaoGeral, marcarFechado, fechamento, resumoFechamento, passarBastao, devolverBastao, historicoBastao,
+    definirStatus, definirObs, grade, anual, pessoas, resumo, visaoGeral, minhasEntregas, marcarFechado, fechamento, resumoFechamento, passarBastao, devolverBastao, historicoBastao,
     anotar, excluirAnotacao, diario, lerEntregas, lerControle, aplicarImportacao, carregarDemonstracao, limpar
   };
 }
