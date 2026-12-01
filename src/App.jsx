@@ -15,8 +15,6 @@ import EmDia from "./paginas/EmDia.jsx";
 import Lucros from "./paginas/Lucros.jsx";
 import Fechamento from "./paginas/Fechamento.jsx";
 import Encerramento from "./paginas/Encerramento.jsx";
-import Iss from "./paginas/Iss.jsx";
-import Icms from "./paginas/Icms.jsx";
 import Horas from "./paginas/Horas.jsx";
 import IbsCbs from "./paginas/IbsCbs.jsx";
 import Ajuda from "./paginas/Ajuda.jsx";
@@ -69,8 +67,6 @@ export default function App() {
             <Route path="reinf" element={<SoArea area="contabil-lucros"><Lucros secao="reinf" /></SoArea>} />
             <Route path="fechamento" element={<SoArea area="contabil-lucros"><Fechamento /></SoArea>} />
             <Route path="encerramento" element={<SoArea area="contabil-lucros"><Encerramento /></SoArea>} />
-            <Route path="iss" element={<SoArea area="mod-iss"><Iss /></SoArea>} />
-            <Route path="icms" element={<SoArea area="mod-icms"><Icms /></SoArea>} />
             <Route path="horas" element={<SoArea area="mod-horas"><Horas /></SoArea>} />
             <Route path="ibs-cbs" element={<SoArea area="mod-ibs-cbs"><IbsCbs /></SoArea>} />
             {/* o antigo Painel de vencimentos virou Certidões e Alvarás */}
