@@ -72,6 +72,32 @@ export function ehMesmaPessoa(texto, pessoa) {
   return t === nome || t === primeiro || t === chaveNome(pessoa.email) || t.split(" ")[0] === primeiro && nome.indexOf(t) === 0;
 }
 
+/**
+ * Dias úteis de hoje até o vencimento (AAAA-MM-DD), sem contar sábado e domingo (feriados não entram):
+ * 0 = vence hoje, 1 = no próximo dia útil… Negativo quando já passou; null sem vencimento.
+ * Vencimento num fim de semana conta como o dia útil anterior (sexta).
+ */
+export function diasUteis(hojeIso, vencIso) {
+  if (!vencIso || !hojeIso) return null;
+  const d = (x) => { const [a, m, dd] = x.split("-").map(Number); return new Date(Date.UTC(a, m - 1, dd)); };
+  const h = d(hojeIso), v = d(vencIso);
+  if (v < h) return -Math.round((h - v) / 86400000);
+  let n = 0;
+  for (const x = new Date(h); x < v; x.setUTCDate(x.getUTCDate() + 1)) {
+    const prox = new Date(x); prox.setUTCDate(prox.getUTCDate() + 1);
+    const w = prox.getUTCDay();
+    if (w !== 0 && w !== 6) n++;
+  }
+  return n;
+}
+/** Faixa do alerta: "hoje" (vence hoje), "logo" (em 1 a 3 dias úteis) ou "" (longe, sem data ou atrasada). */
+export function faixaPrazo(hojeIso, vencIso, atrasada) {
+  if (atrasada) return "";
+  const n = diasUteis(hojeIso, vencIso);
+  if (n === null || n < 0) return "";
+  return n === 0 ? "hoje" : n <= 3 ? "logo" : "";
+}
+
 /** Setor pelo nome do departamento que vem de outro sistema ("Pessoal", "DP", "Fiscal"…). */
 export function setorDoDepartamento(dep) {
   const d = chaveNome(dep);
@@ -498,9 +524,13 @@ export function criarEmDia(deps) {
     const pctDe = (f, t) => (t ? Math.round(f / t * 100) : 0);
     const equipe = {};
     const atrasos = [];
-    let feitas = 0, total = 0, atrasadas = 0;
+    let feitas = 0, total = 0, atrasadas = 0, vencem3 = 0;
+    const hojeIso = hoje();
     const setoresV = dados().setores.map((s) => {
       const g = grade(mes, s.id), gAnt = grade(mesAnterior, s.id);
+      let logo = 0;
+      g.linhas.forEach((l) => l.celulas.forEach((c) => { if (c.vale && !c.status && faixaPrazo(hojeIso, c.vencimento, c.atrasada)) logo++; }));
+      vencem3 += logo;
       feitas += g.feitas; total += g.total; atrasadas += g.atrasadas;
       g.linhas.forEach((l) => {
         const k = l.responsavel || "(sem responsável)";
@@ -512,13 +542,13 @@ export function criarEmDia(deps) {
       });
       // só compara se alguém marcou algo naquele setor no mês anterior (senão seria 0% "de mentira")
       const temAnterior = gAnt.total > 0 && Object.values(dados().status[mesAnterior] || {}).some((porSetor) => porSetor && porSetor[s.id]);
-      return { id: g.setor.id, nome: g.setor.nome, feitas: g.feitas, total: g.total, pct: g.pct, atrasadas: g.atrasadas, empresas: g.linhas.length,
+      return { id: g.setor.id, nome: g.setor.nome, feitas: g.feitas, total: g.total, pct: g.pct, atrasadas: g.atrasadas, vencem3: logo, empresas: g.linhas.length,
         pctAnterior: temAnterior ? gAnt.pct : null, variacao: temAnterior ? g.pct - gAnt.pct : null };
     });
     const lista = Object.values(equipe).map((e) => Object.assign(e, { pendentes: e.total - e.feitas, pct: pctDe(e.feitas, e.total) }))
       .sort((x, y) => y.atrasadas - x.atrasadas || y.pendentes - x.pendentes || x.pessoa.localeCompare(y.pessoa, "pt-BR"));
     atrasos.sort((x, y) => y.atrasadas - x.atrasadas || x.empresa.localeCompare(y.empresa, "pt-BR"));
-    return { mes, mesAnterior, feitas, total, pct: pctDe(feitas, total), atrasadas, setores: setoresV, equipe: lista, maisAtrasadas: atrasos.slice(0, 10), totalAtrasos: atrasos.length };
+    return { mes, mesAnterior, feitas, total, pct: pctDe(feitas, total), atrasadas, vencem3, setores: setoresV, equipe: lista, maisAtrasadas: atrasos.slice(0, 10), totalAtrasos: atrasos.length };
   }
 
   /**
@@ -536,7 +566,7 @@ export function criarEmDia(deps) {
       if (set && set.size) return set.has(digitos(l.empresa.documento));
       return !!l.responsavel && ehMesmaPessoa(l.responsavel, q.pessoa);
     };
-    const itens = [];
+    const itens = [], hojeIso = hoje();
     let feitas = 0, total = 0, empresas = new Set();
     dados().setores.forEach((s) => meses.forEach((mm) => {
       grade(mm, s.id).linhas.filter((l) => minha(s.id, l)).forEach((l) => {
@@ -545,13 +575,14 @@ export function criarEmDia(deps) {
           if (c.status === "feito") return;
           if (mm !== mes && !c.atrasada) return;          // do mês anterior, só o que ficou atrasado
           itens.push({ mes: mm, setorId: s.id, setor: s.nome, empresaId: l.empresa.id, empresa: l.empresa.nome, documento: l.empresa.documento || "",
-            obrigacao: c.obrigacao, vencimento: c.vencimento || "", atrasada: c.atrasada });
+            obrigacao: c.obrigacao, vencimento: c.vencimento || "", atrasada: c.atrasada, faixa: faixaPrazo(hojeIso, c.vencimento, c.atrasada) });
         });
       });
     }));
     itens.sort((x, y) => (y.atrasada - x.atrasada) || ((x.vencimento || "9999") < (y.vencimento || "9999") ? -1 : (x.vencimento || "9999") > (y.vencimento || "9999") ? 1 : 0)
       || x.empresa.localeCompare(y.empresa, "pt-BR"));
     return { mes, itens, feitas, total, pendentes: total - feitas, atrasadas: itens.filter((i) => i.atrasada).length, empresas: empresas.size,
+      venceHoje: itens.filter((i) => i.faixa === "hoje").length, venceLogo: itens.filter((i) => i.faixa === "logo").length,
       pct: total ? Math.round(feitas / total * 100) : 0 };
   }
 
