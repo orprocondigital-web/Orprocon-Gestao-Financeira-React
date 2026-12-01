@@ -5,6 +5,7 @@ import { ATALHOS_MESES, VENCE_DEPOIS, ehMesmaPessoa, textoRegra } from "../lib/e
 import { MESES, REGIMES, TIPOS_LUCRO_REAL } from "../lib/depCadastro.mjs";
 import { carregarXlsx } from "../lib/leitores.js";
 import { useEmDia } from "../lib/useEmDia.js";
+import { ENTREGAS_NO_SERVIDOR, atualizarDoAcessorias, carregarMesDoAcessorias, ultimaBusca } from "../lib/entregasServidor.js";
 import { useAuth } from "../lib/auth.jsx";
 import { lerBuffer, lerPlanilha } from "../lib/leitores.js";
 import { useAvisos } from "../componentes/Avisos.jsx";
@@ -502,6 +503,56 @@ function Diario({ setorId, eu, setores }) {
   );
 }
 
+// ---------------------------------------------------------------- entregas do Acessórias
+/** Traz do Acessórias o que já foi entregue: o que mudou desde ontem, ou a competência inteira (empresa por empresa). */
+function BarraAcessorias({ mes }) {
+  const { aviso, confirmar } = useAvisos();
+  const [ultima, setUltima] = useState(ultimaBusca());
+  const [rodando, setRodando] = useState("");
+  const [prog, setProg] = useState(null);
+  const parar = useMemo(() => ({ pedido: false }), []);
+  if (!ENTREGAS_NO_SERVIDOR) return null;
+  const quando = ultima.em ? new Date(ultima.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
+  const atualizar = async () => {
+    setRodando("atualizar");
+    try {
+      const r = await atualizarDoAcessorias();
+      setUltima(ultimaBusca());
+      aviso(r.entregas ? numero(r.itens) + " entrega(s) do Acessórias conferidas; " + numero(r.marcados) + " marcada(s) como feitas." : "Nada mudou no Acessórias desde ontem.");
+    } catch (e) { aviso("Não consegui buscar no Acessórias: " + e.message); } finally { setRodando(""); }
+  };
+  const carregarMes = async () => {
+    if (!(await confirmar({ titulo: "Carregar " + mesTexto(mes) + " do Acessórias?", botao: "Carregar",
+      texto: "Busca as entregas de cada empresa, uma por uma. O Acessórias permite 100 consultas por minuto, então com mil empresas leva uns 15 minutos. Deixe esta tela aberta; dá para parar quando quiser." }))) return;
+    parar.pedido = false;
+    setRodando("mes");
+    try {
+      const r = await carregarMesDoAcessorias(mes, setProg, () => parar.pedido);
+      setUltima(ultimaBusca());
+      aviso((parar.pedido ? "Parado em " + numero(r.feitas) + " de " + numero(r.empresas) + " empresas. " : "Pronto: " + numero(r.empresas) + " empresas. ") +
+        numero(r.marcados) + " entrega(s) marcada(s) como feitas" + (r.erros ? "; " + numero(r.erros) + " empresa(s) com erro." : "."));
+    } catch (e) { aviso("Parei: " + e.message); } finally { setRodando(""); setProg(null); }
+  };
+  return (
+    <section className="cartao p-3 flex flex-wrap items-center gap-2 text-[13px]">
+      <strong>Acessórias</strong>
+      <span className="text-muted">{quando ? "Última busca: " + quando + (ultima.tipo === "mes" ? " (mês " + mesTexto(ultima.mes) + ")" : "") : "Ainda não buscado neste navegador."}</span>
+      {rodando === "mes" && prog && (
+        <span className="flex items-center gap-2 min-w-[240px]">
+          <span className="h-2 w-40 rounded-full bg-line overflow-hidden inline-block"><span className="block h-full bg-brand" style={{ width: Math.round(prog.feitas / Math.max(1, prog.total) * 100) + "%" }} /></span>
+          <span className="text-muted">{numero(prog.feitas)}/{numero(prog.total)}</span>
+        </span>)}
+      <span className="flex-1" />
+      {rodando === "mes"
+        ? <button type="button" className="btn-contorno btn-sm" onClick={() => { parar.pedido = true; }}>Parar</button>
+        : <>
+          <button type="button" className="btn-primario btn-sm" disabled={!!rodando} onClick={atualizar}>{rodando === "atualizar" ? "Buscando…" : "Atualizar do Acessórias"}</button>
+          <button type="button" className="btn-contorno btn-sm" disabled={!!rodando} onClick={carregarMes}>Carregar {mesTexto(mes)} inteiro</button>
+        </>}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- visão geral (gestor)
 /** Todos os setores no mês, a equipe somando os setores e as empresas mais atrasadas. Clicar num setor abre a grade dele. */
 function VisaoGeral({ mes, aoAbrirSetor }) {
@@ -529,9 +580,11 @@ function VisaoGeral({ mes, aoAbrirSetor }) {
       XLSX.writeFile(wb, "em-dia-visao-geral-" + mes + ".xlsx");
     } catch (e) { aviso("Não consegui gerar o Excel: " + (e.message || e)); }
   };
-  if (!v.total) return <p className="cartao p-6 text-[13.5px] text-muted">Nenhuma obrigação neste mês. Veja a aba Mês para importar ou cadastrar as obrigações dos setores.</p>;
+  if (!v.total) return (<div className="space-y-4"><BarraAcessorias mes={mes} />
+    <p className="cartao p-6 text-[13.5px] text-muted">Nenhuma obrigação neste mês. Veja a aba Mês para importar ou cadastrar as obrigações dos setores.</p></div>);
   return (
     <div className="space-y-4">
+      <BarraAcessorias mes={mes} />
       <section className="cartao p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <strong className="text-[16px]">{v.pct}% feito no escritório</strong>
