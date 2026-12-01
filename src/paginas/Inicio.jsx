@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth.jsx";
 import { lerJson, lerLocal } from "../lib/tema.js";
 import { nomeDaConta, ROTA_REACT } from "../lib/menu.js";
 import { emDia, useEmDia } from "../lib/useEmDia.js";
+import { useMinhaCarteira } from "../lib/useMinhaCarteira.js";
 import { lucros, useLucros } from "../lib/useLucros.js";
 import { useDepCadastro } from "../lib/useDepCadastro.js";
 import { nomeDoTipo, textoSituacao } from "../lib/depCadastro.mjs";
@@ -112,7 +113,22 @@ function AvisosVencimento({ aoIr }) {
 export default function Inicio() {
   const { usuario, pode } = useAuth();
   const navegar = useNavigate();
-  const r = useResumo(usuario, pode);
+  const r0 = useResumo(usuario, pode);
+  // "Minhas entregas" do Em Dia: o que falta comigo, com o que vence hoje e nos próximos 3 dias úteis
+  const comEmDia = !!usuario && pode("mod-em-dia");
+  const carteira = useMinhaCarteira(comEmDia);
+  const [, versaoEmDia] = useEmDia();
+  const minhas = useMemo(() => (comEmDia ? emDia.minhasEntregas(emDia.mesPadrao(), { pessoa: { nome: usuario.nome, email: usuario.email }, carteira }) : null),
+    [comEmDia, carteira, versaoEmDia, usuario]);   // eslint-disable-line
+  const r = useMemo(() => {
+    if (!r0 || !minhas || !minhas.total) return r0;
+    const partes = [minhas.atrasadas && minhas.atrasadas + " atrasada(s)", minhas.venceHoje && minhas.venceHoje + " vence(m) hoje",
+      minhas.venceLogo && minhas.venceLogo + " em até 3 dias úteis"].filter(Boolean);
+    return Object.assign({}, r0, { numeros: r0.numeros.map((n) => (n.id !== "hoje" ? n : Object.assign({}, n, {
+      rotulo: "Minhas entregas", valor: String(minhas.itens.length),
+      sub: minhas.itens.length ? (partes.join(" · ") || "pendentes no Em Dia") : "Nada pendente com você",
+      tom: minhas.atrasadas ? "perigo" : minhas.venceHoje || minhas.venceLogo ? "alerta" : "", ir: { tab: "mod-em-dia" } }))) });
+  }, [r0, minhas]);
   const [msg, setMsg] = useState("");
   const ehTeste = usuario && (usuario.teste || usuario.email === AuthCore.TESTE_EMAIL);
   const C = I.CHAVES;

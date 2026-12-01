@@ -353,3 +353,33 @@ describe("minhas entregas", () => {
     assert.ok(!out.itens.some((i) => i.mes === "2026-09" && i.obrigacao === "FGTS"), "do mês anterior, só o atrasado");
   });
 });
+
+describe("alerta de prazo", () => {
+  test("dias úteis até o vencimento (sem sábado e domingo)", () => {
+    assert.equal(E.diasUteis("2026-10-20", "2026-10-20"), 0, "hoje");
+    assert.equal(E.diasUteis("2026-10-20", "2026-10-23"), 3, "terça → sexta");
+    assert.equal(E.diasUteis("2026-10-23", "2026-10-26"), 1, "sexta → segunda: 1 dia útil");
+    assert.equal(E.diasUteis("2026-10-23", "2026-10-25"), 0, "vence domingo: conta como sexta");
+    assert.equal(E.diasUteis("2026-10-20", "2026-10-18"), -2);
+    assert.equal(E.diasUteis("2026-10-20", ""), null);
+    assert.equal(E.faixaPrazo("2026-10-20", "2026-10-20", false), "hoje");
+    assert.equal(E.faixaPrazo("2026-10-20", "2026-10-23", false), "logo");
+    assert.equal(E.faixaPrazo("2026-10-20", "2026-10-26", false), "", "4 dias úteis: ainda longe");
+    assert.equal(E.faixaPrazo("2026-10-20", "2026-10-19", true), "", "atrasada tem o próprio aviso");
+  });
+  test("minhas entregas e visão geral contam o que vence logo; feito não entra", () => {
+    const { svc } = amb();
+    // hoje = 20/10/2026 (terça); competência 2026-09 vence em outubro
+    svc.salvarObrigacoes("dp", [{ nome: "Hoje", venc: { dia: 20, depois: 1 } }, { nome: "Quinta", venc: { dia: 22, depois: 1 } },
+      { nome: "Longe", venc: { dia: 27, depois: 1 } }, { nome: "Feita", venc: { dia: 21, depois: 1 } }]);
+    svc.definirResponsavel("dp", "c1", "Ana Exemplo");
+    svc.definirStatus("2026-09", "dp", "c1", "Feita", "feito", "Ana");
+    const r = svc.minhasEntregas("2026-09", { pessoa: { nome: "Ana Exemplo" } });
+    const f = Object.fromEntries(r.itens.filter((i) => i.mes === "2026-09").map((i) => [i.obrigacao, i.faixa]));
+    assert.deepEqual(f, { Hoje: "hoje", Quinta: "logo", Longe: "" });
+    assert.deepEqual([r.venceHoje, r.venceLogo], [1, 1]);
+    const v = svc.visaoGeral("2026-09");
+    assert.equal(v.setores.find((s) => s.id === "dp").vencem3, 5, "Alfa: Hoje e Quinta; Beta: Hoje, Quinta e Feita (lá não foi feita)");
+    assert.equal(v.vencem3, 5);
+  });
+});

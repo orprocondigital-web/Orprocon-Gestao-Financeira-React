@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Core, Importacao, Inicio } from "../lib/legado.js";
 import { DEMO_LIBERADA } from "../lib/sincronizacao.js";
-import { ATALHOS_MESES, VENCE_DEPOIS, ehMesmaPessoa, setorDoDepartamento, textoRegra } from "../lib/emDia.mjs";
+import { ATALHOS_MESES, VENCE_DEPOIS, diasUteis, ehMesmaPessoa, textoRegra } from "../lib/emDia.mjs";
 import { MESES, REGIMES, TIPOS_LUCRO_REAL } from "../lib/depCadastro.mjs";
 import { carregarXlsx } from "../lib/leitores.js";
 import { useEmDia } from "../lib/useEmDia.js";
 import { ENTREGAS_NO_SERVIDOR, atualizarDoAcessorias, atualizarSeAntigo, carregarMesDoAcessorias, estadoAuto, ultimaBusca } from "../lib/entregasServidor.js";
 import { useAuth } from "../lib/auth.jsx";
-import { minhaCarteiraAcessorias } from "../lib/acessoriasServidor.js";
+import { useMinhaCarteira } from "../lib/useMinhaCarteira.js";
 import { lerBuffer, lerPlanilha } from "../lib/leitores.js";
 import { useAvisos } from "../componentes/Avisos.jsx";
 import Janela from "../componentes/Janela.jsx";
@@ -567,8 +567,8 @@ function VisaoGeral({ mes, aoAbrirSetor, auto }) {
     try {
       const XLSX = await carregarXlsx();
       const p = (n) => n / 100;
-      const set = [["Setor", "Feitas", "Total", "% feito", "% mês anterior", "Atrasadas"]].concat(v.setores.map((s) => [s.nome, s.feitas, s.total, p(s.pct), s.pctAnterior === null ? "" : p(s.pctAnterior), s.atrasadas]));
-      set.push(["Total", v.feitas, v.total, p(v.pct), "", v.atrasadas]);
+      const set = [["Setor", "Feitas", "Total", "% feito", "% mês anterior", "Atrasadas", "Vencem em 3 dias úteis"]].concat(v.setores.map((s) => [s.nome, s.feitas, s.total, p(s.pct), s.pctAnterior === null ? "" : p(s.pctAnterior), s.atrasadas, s.vencem3]));
+      set.push(["Total", v.feitas, v.total, p(v.pct), "", v.atrasadas, v.vencem3]);
       const eq = [["Pessoa", "Setores", "Empresas", "Feitas", "Total", "Pendentes", "Atrasadas", "% feito"]].concat(v.equipe.map((e) => [e.pessoa, e.setores.join(", "), e.empresas, e.feitas, e.total, e.pendentes, e.atrasadas, p(e.pct)]));
       const at = [["Empresa", "Setor", "Responsável", "Atrasadas", "Obrigações"]].concat(v.maisAtrasadas.map((x) => [x.empresa, x.setor, x.responsavel, x.atrasadas, x.obrigacoes.join(", ")]));
       const wb = XLSX.utils.book_new();
@@ -591,6 +591,7 @@ function VisaoGeral({ mes, aoAbrirSetor, auto }) {
           <strong className="text-[16px]">{v.pct}% feito no escritório</strong>
           <span className="text-[13px] text-muted">{numero(v.feitas)} de {numero(v.total)} em {mesTexto(mes)}</span>
           {v.atrasadas > 0 && <span className="text-[13px] font-semibold text-debit">{numero(v.atrasadas)} atrasada(s)</span>}
+          {v.vencem3 > 0 && <span className="text-[13px] font-semibold text-warn">{numero(v.vencem3)} vence(m) em até 3 dias úteis</span>}
           <button type="button" className="btn-contorno btn-sm ml-auto" onClick={baixar}>Baixar Excel</button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -604,6 +605,7 @@ function VisaoGeral({ mes, aoAbrirSetor, auto }) {
                 <span>{seta(s.variacao)}</span>
               </div>
               {s.atrasadas > 0 && <span className="block text-[12.5px] font-semibold text-debit">{numero(s.atrasadas)} atrasada(s)</span>}
+              {s.vencem3 > 0 && <span className="block text-[12.5px] font-semibold text-warn">{numero(s.vencem3)} vence(m) em até 3 dias úteis</span>}
             </button>
           ))}
         </div>
@@ -687,24 +689,8 @@ function AvisoAutomatico({ estado }) {
 function MinhasEntregas({ mes, eu }) {
   const [svc, versao] = useEmDia();
   const { aviso } = useAvisos();
-  const [carteira, setCarteira] = useState(null);
+  const carteira = useMinhaCarteira();
   const [quem, setQuem] = useState("");
-  useEffect(() => {
-    let vivo = true;
-    if (!ENTREGAS_NO_SERVIDOR) return undefined;
-    minhaCarteiraAcessorias().then((lista) => {
-      if (!vivo || !Array.isArray(lista) || !lista.length) return;
-      const c = { contabil: new Set(), fiscal: new Set(), dp: new Set() };
-      lista.forEach((x) => {
-        const cnpj = String((x && x.cnpj) || x || "").replace(/\D/g, "");
-        if (!cnpj) return;
-        const deps = x && Array.isArray(x.departamentos) ? x.departamentos.map(setorDoDepartamento).filter(Boolean) : [];
-        (deps.length ? deps : Object.keys(c)).forEach((d) => c[d] && c[d].add(cnpj));
-      });
-      setCarteira(c);
-    }).catch(() => {});
-    return () => { vivo = false; };
-  }, []);
   const pessoas = useMemo(() => svc.pessoas(), [svc, versao]);   // eslint-disable-line
   const outra = quem && (!eu || quem !== eu.nome);
   const r = useMemo(() => svc.minhasEntregas(mes, outra ? { pessoa: { nome: quem } } : { pessoa: eu, carteira }),
@@ -728,6 +714,12 @@ function MinhasEntregas({ mes, eu }) {
           </label>
         </div>
         <div className="h-2 rounded-full bg-line overflow-hidden"><div className={"h-full " + (r.pct >= 90 ? "bg-credit" : r.pct >= 60 ? "bg-warn" : "bg-debit")} style={{ width: r.pct + "%" }} /></div>
+        {(r.venceHoje > 0 || r.venceLogo > 0) && (
+          <p className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-[13px] font-semibold" role="status">
+            {r.venceHoje > 0 && <span>{numero(r.venceHoje)} vence(m) hoje</span>}
+            {r.venceHoje > 0 && r.venceLogo > 0 && " · "}
+            {r.venceLogo > 0 && <span>{numero(r.venceLogo)} vence(m) em até 3 dias úteis</span>}
+          </p>)}
         <p className="text-[12px] text-muted">{!outra && carteira ? "Empresas em que você é o responsável no Acessórias." : "Empresas em que a pessoa é a responsável na grade."} Entram também as atrasadas do mês anterior.</p>
       </section>
       <section className="cartao overflow-x-auto">
@@ -736,7 +728,7 @@ function MinhasEntregas({ mes, eu }) {
             <thead><tr className="text-muted text-left border-b border-line">{["Vencimento", "Empresa", "Setor", "Obrigação", ""].map((t, i) => <th key={i} className="px-3 py-2 font-medium">{t}</th>)}</tr></thead>
             <tbody>{r.itens.map((i) => (
               <tr key={i.mes + i.setorId + i.empresaId + i.obrigacao} className="border-b border-line last:border-0">
-                <td className={"px-3 py-2 tabular-nums " + (i.atrasada ? "text-debit font-semibold" : "")}>{i.vencimento ? dataBR(i.vencimento) : "—"}{i.atrasada ? " · atrasada" : ""}{i.mes !== mes ? <span className="block text-[11.5px] text-muted">de {mesTexto(i.mes)}</span> : null}</td>
+                <td className={"px-3 py-2 tabular-nums " + (i.atrasada ? "text-debit font-semibold" : i.faixa ? "text-warn font-semibold" : "")}>{i.vencimento ? dataBR(i.vencimento) : "—"}{i.atrasada ? " · atrasada" : i.faixa === "hoje" ? " · vence hoje" : i.faixa === "logo" ? " · em " + diasUteis(svc.hoje(), i.vencimento) + " dia(s) útil(eis)" : ""}{i.mes !== mes ? <span className="block text-[11.5px] text-muted">de {mesTexto(i.mes)}</span> : null}</td>
                 <td className="px-3 py-2 font-medium">{i.empresa}</td>
                 <td className="px-3 py-2 text-muted">{i.setor}</td>
                 <td className="px-3 py-2">{i.obrigacao}</td>
