@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Core, Importacao, Inicio } from "../lib/legado.js";
 import { DEMO_LIBERADA } from "../lib/sincronizacao.js";
-import { ATALHOS_MESES, VENCE_DEPOIS, ehMesmaPessoa, textoRegra } from "../lib/emDia.mjs";
+import { ATALHOS_MESES, VENCE_DEPOIS, ehMesmaPessoa, setorDoDepartamento, textoRegra } from "../lib/emDia.mjs";
 import { MESES, REGIMES, TIPOS_LUCRO_REAL } from "../lib/depCadastro.mjs";
 import { carregarXlsx } from "../lib/leitores.js";
 import { useEmDia } from "../lib/useEmDia.js";
 import { ENTREGAS_NO_SERVIDOR, atualizarDoAcessorias, carregarMesDoAcessorias, ultimaBusca } from "../lib/entregasServidor.js";
 import { useAuth } from "../lib/auth.jsx";
+import { minhaCarteiraAcessorias } from "../lib/acessoriasServidor.js";
 import { lerBuffer, lerPlanilha } from "../lib/leitores.js";
 import { useAvisos } from "../componentes/Avisos.jsx";
 import Janela from "../componentes/Janela.jsx";
@@ -24,7 +25,7 @@ const CELULA = {
   atrasada: "bg-debit-soft text-debit border-debit/30"
 };
 const ROTULO = { "": "Pendente", feito: "Feito", na: "N/A" };
-const memoria = { aba: "grade", setor: "", mes: "" };
+const memoria = { aba: "minhas", setor: "", mes: "" };
 
 function mesTexto(m) { return Importacao.nomeCompetencia(m).replace(" de ", "/"); }
 function somarMes(m, n) { const [a, b] = m.split("-").map(Number); const d = new Date(a, b - 1 + n, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
@@ -641,6 +642,75 @@ function VisaoGeral({ mes, aoAbrirSetor }) {
   );
 }
 
+// ---------------------------------------------------------------- minhas entregas (cada pessoa)
+/**
+ * O que falta para a pessoa logada: as empresas dela vêm do Acessórias (o mesmo e-mail do login, como em
+ * "Empresas que vê"); sem resposta do servidor, vale o responsável pelo nome na grade. Pode ver as de outra pessoa da lista.
+ */
+function MinhasEntregas({ mes, eu }) {
+  const [svc, versao] = useEmDia();
+  const { aviso } = useAvisos();
+  const [carteira, setCarteira] = useState(null);
+  const [quem, setQuem] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    if (!ENTREGAS_NO_SERVIDOR) return undefined;
+    minhaCarteiraAcessorias().then((lista) => {
+      if (!vivo || !Array.isArray(lista) || !lista.length) return;
+      const c = { contabil: new Set(), fiscal: new Set(), dp: new Set() };
+      lista.forEach((x) => {
+        const cnpj = String((x && x.cnpj) || x || "").replace(/\D/g, "");
+        if (!cnpj) return;
+        const deps = x && Array.isArray(x.departamentos) ? x.departamentos.map(setorDoDepartamento).filter(Boolean) : [];
+        (deps.length ? deps : Object.keys(c)).forEach((d) => c[d] && c[d].add(cnpj));
+      });
+      setCarteira(c);
+    }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
+  const pessoas = useMemo(() => svc.pessoas(), [svc, versao]);   // eslint-disable-line
+  const outra = quem && (!eu || quem !== eu.nome);
+  const r = useMemo(() => svc.minhasEntregas(mes, outra ? { pessoa: { nome: quem } } : { pessoa: eu, carteira }),
+    [svc, versao, mes, quem, carteira, eu && eu.nome]);   // eslint-disable-line
+  const feito = (i) => {
+    svc.definirStatus(i.mes, i.setorId, i.empresaId, i.obrigacao, "feito", eu ? eu.nome : "");
+    aviso(i.obrigacao + " de " + i.empresa + " marcada como feita.", { desfazer: () => svc.definirStatus(i.mes, i.setorId, i.empresaId, i.obrigacao, "", "") });
+  };
+  return (
+    <div className="space-y-4">
+      <section className="cartao p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <strong className="text-[16px]">{outra ? "Entregas de " + quem : "Minhas entregas"}</strong>
+          <span className="text-[13px] text-muted">{numero(r.feitas)} de {numero(r.total)} feitas em {mesTexto(mes)} · {numero(r.empresas)} empresas</span>
+          {r.atrasadas > 0 && <span className="text-[13px] font-semibold text-debit">{numero(r.atrasadas)} atrasada(s)</span>}
+          <label className="ml-auto flex items-center gap-2 text-[13px]">Ver de
+            <select value={quem} onChange={(e) => setQuem(e.target.value)} aria-label="Ver as entregas de">
+              <option value="">{eu ? eu.nome + " (eu)" : "mim"}</option>
+              {pessoas.filter((p) => !eu || p !== eu.nome).map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="h-2 rounded-full bg-line overflow-hidden"><div className={"h-full " + (r.pct >= 90 ? "bg-credit" : r.pct >= 60 ? "bg-warn" : "bg-debit")} style={{ width: r.pct + "%" }} /></div>
+        <p className="text-[12px] text-muted">{!outra && carteira ? "Empresas em que você é o responsável no Acessórias." : "Empresas em que a pessoa é a responsável na grade."} Entram também as atrasadas do mês anterior.</p>
+      </section>
+      <section className="cartao overflow-x-auto">
+        {!r.itens.length ? <p className="p-5 text-[13.5px] text-credit">{r.total ? "Tudo feito neste mês." : "Nenhuma obrigação neste mês para " + (outra ? quem : "você") + "."}</p> : (
+          <table className="w-full text-[13px]">
+            <thead><tr className="text-muted text-left border-b border-line">{["Vencimento", "Empresa", "Setor", "Obrigação", ""].map((t, i) => <th key={i} className="px-3 py-2 font-medium">{t}</th>)}</tr></thead>
+            <tbody>{r.itens.map((i) => (
+              <tr key={i.mes + i.setorId + i.empresaId + i.obrigacao} className="border-b border-line last:border-0">
+                <td className={"px-3 py-2 tabular-nums " + (i.atrasada ? "text-debit font-semibold" : "")}>{i.vencimento ? dataBR(i.vencimento) : "—"}{i.atrasada ? " · atrasada" : ""}{i.mes !== mes ? <span className="block text-[11.5px] text-muted">de {mesTexto(i.mes)}</span> : null}</td>
+                <td className="px-3 py-2 font-medium">{i.empresa}</td>
+                <td className="px-3 py-2 text-muted">{i.setor}</td>
+                <td className="px-3 py-2">{i.obrigacao}</td>
+                <td className="px-3 py-2 text-right"><button type="button" className="btn-contorno btn-sm" onClick={() => feito(i)}>Feito</button></td>
+              </tr>))}</tbody>
+          </table>)}
+      </section>
+    </div>
+  );
+}
+
 export default function EmDia() {
   const [svc, versao] = useEmDia();
   const { usuario } = useAuth();
@@ -678,12 +748,14 @@ export default function EmDia() {
             <button type="button" className="btn-fantasma h-9 w-9 p-0" onClick={() => setMes(somarMes(mes, 1))} aria-label="Próximo mês">›</button>
           </div>
         )}
-        {aba !== "geral" && <Segmentado pequeno rotulo="Setor" valor={setor.id} aoMudar={setSetor} opcoes={setores.map((s) => [s.id, s.nome])} />}
+        {aba !== "geral" && aba !== "minhas" && <Segmentado pequeno rotulo="Setor" valor={setor.id} aoMudar={setSetor} opcoes={setores.map((s) => [s.id, s.nome])} />}
         <div className="flex-1" />
-        <Segmentado pequeno rotulo="Ver" valor={aba} aoMudar={setAba} opcoes={[["geral", "Visão geral"], ["grade", "Mês"], ["ano", "Ano"], ["bastao", "Passagem de bastão"], ["diario", "Diário"]]} />
+        <Segmentado pequeno rotulo="Ver" valor={aba} aoMudar={setAba} opcoes={[["minhas", "Minhas entregas"], ["geral", "Visão geral"], ["grade", "Mês"], ["ano", "Ano"], ["bastao", "Passagem de bastão"], ["diario", "Diário"]]} />
       </div>
       {aba === "geral" && (vazio ? <p className="text-[13.5px] text-muted">Nenhuma empresa cadastrada ainda. Veja a aba Mês para importar ou carregar a demonstração.</p>
         : <VisaoGeral mes={mes} aoAbrirSetor={(id) => { setSetor(id); setAba("grade"); }} />)}
+      {aba === "minhas" && (vazio ? <p className="text-[13.5px] text-muted">Nenhuma empresa cadastrada ainda. Veja a aba Mês para importar ou carregar a demonstração.</p>
+        : <MinhasEntregas mes={mes} eu={eu} />)}
       {aba === "grade" && (<>
         {vazio ? (
           <div className="cartao p-10 text-center space-y-3">

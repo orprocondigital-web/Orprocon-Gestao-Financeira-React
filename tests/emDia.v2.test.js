@@ -333,3 +333,23 @@ describe("visão geral (gestor)", () => {
     assert.equal(v.equipe[0].atrasadas, 3, "quem tem mais atraso aparece primeiro");
   });
 });
+
+describe("minhas entregas", () => {
+  test("pela carteira (Acessórias) ou pelo nome; atrasadas primeiro e sobra do mês anterior", () => {
+    const { svc } = amb();
+    svc.salvarObrigacoes("dp", [{ nome: "Folha", venc: { dia: 5, depois: 1 } }, { nome: "FGTS", venc: { dia: 25, depois: 1 } }, { nome: "DCTFWeb", venc: { dia: 28, depois: 1 } }]);
+    svc.definirResponsavel("dp", "c1", "Ana Exemplo"); svc.definirResponsavel("dp", "c2", "Bruno");
+    svc.definirStatus("2026-09", "dp", "c1", "DCTFWeb", "feito", "Ana");
+    // hoje = 20/10/2026: Folha de setembro (05/10) atrasada; FGTS (25/10) no prazo
+    const porNome = svc.minhasEntregas("2026-09", { pessoa: { nome: "Ana Exemplo", email: "ana@exemplo.test" } });
+    assert.deepEqual(porNome.itens.filter((i) => i.mes === "2026-09").map((i) => [i.empresa, i.obrigacao, i.atrasada]), [["Alfa Comércio Ltda", "Folha", true], ["Alfa Comércio Ltda", "FGTS", false]]);
+    assert.deepEqual([porNome.feitas, porNome.total, porNome.pendentes, porNome.empresas], [1, 3, 2, 1]);
+    const porCarteira = svc.minhasEntregas("2026-09", { pessoa: { nome: "Outra Pessoa" }, carteira: { dp: new Set(["11111111000111"]) } });
+    assert.equal(porCarteira.itens.filter((i) => i.mes === "2026-09").length, 2, "a carteira do Acessórias manda, mesmo com outro nome na grade");
+    assert.ok(porNome.itens.slice(0, porNome.atrasadas).every((i) => i.atrasada), "atrasadas primeiro");
+    assert.equal(svc.minhasEntregas("2026-09", { pessoa: { nome: "Carla" } }).itens.length, 0);
+    const out = svc.minhasEntregas("2026-10", { pessoa: { nome: "Ana Exemplo" } });
+    assert.ok(out.itens.some((i) => i.mes === "2026-09" && i.obrigacao === "Folha"), "o atrasado do mês anterior continua aparecendo");
+    assert.ok(!out.itens.some((i) => i.mes === "2026-09" && i.obrigacao === "FGTS"), "do mês anterior, só o atrasado");
+  });
+});
