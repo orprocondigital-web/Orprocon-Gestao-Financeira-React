@@ -479,6 +479,40 @@ export function criarEmDia(deps) {
     return { mes, feitas, total, pct: total ? Math.round(feitas / total * 100) : 0, minhas };
   }
 
+  /**
+   * Visão do gestor: todos os setores no mês, comparando com o mês anterior; a equipe (todos os setores
+   * juntos, por pessoa) e as empresas com mais obrigações atrasadas.
+   */
+  function visaoGeral(mes) {
+    const [a, m] = mes.split("-").map(Number);
+    const ant = new Date(a, m - 2, 1);
+    const mesAnterior = ant.getFullYear() + "-" + String(ant.getMonth() + 1).padStart(2, "0");
+    const pctDe = (f, t) => (t ? Math.round(f / t * 100) : 0);
+    const equipe = {};
+    const atrasos = [];
+    let feitas = 0, total = 0, atrasadas = 0;
+    const setoresV = dados().setores.map((s) => {
+      const g = grade(mes, s.id), gAnt = grade(mesAnterior, s.id);
+      feitas += g.feitas; total += g.total; atrasadas += g.atrasadas;
+      g.linhas.forEach((l) => {
+        const k = l.responsavel || "(sem responsável)";
+        const e = equipe[k] = equipe[k] || { pessoa: k, setores: [], feitas: 0, total: 0, atrasadas: 0, empresas: 0 };
+        if (e.setores.indexOf(g.setor.nome) < 0) e.setores.push(g.setor.nome);
+        e.feitas += l.feitas; e.total += l.total; e.atrasadas += l.atrasadas; e.empresas++;
+        if (l.atrasadas) atrasos.push({ empresa: l.empresa.nome, setorId: g.setor.id, setor: g.setor.nome, responsavel: l.responsavel || "", atrasadas: l.atrasadas,
+          obrigacoes: l.celulas.filter((c) => c.atrasada).map((c) => c.obrigacao) });
+      });
+      // só compara se alguém marcou algo naquele setor no mês anterior (senão seria 0% "de mentira")
+      const temAnterior = gAnt.total > 0 && Object.values(dados().status[mesAnterior] || {}).some((porSetor) => porSetor && porSetor[s.id]);
+      return { id: g.setor.id, nome: g.setor.nome, feitas: g.feitas, total: g.total, pct: g.pct, atrasadas: g.atrasadas, empresas: g.linhas.length,
+        pctAnterior: temAnterior ? gAnt.pct : null, variacao: temAnterior ? g.pct - gAnt.pct : null };
+    });
+    const lista = Object.values(equipe).map((e) => Object.assign(e, { pendentes: e.total - e.feitas, pct: pctDe(e.feitas, e.total) }))
+      .sort((x, y) => y.atrasadas - x.atrasadas || y.pendentes - x.pendentes || x.pessoa.localeCompare(y.pessoa, "pt-BR"));
+    atrasos.sort((x, y) => y.atrasadas - x.atrasadas || x.empresa.localeCompare(y.empresa, "pt-BR"));
+    return { mes, mesAnterior, feitas, total, pct: pctDe(feitas, total), atrasadas, setores: setoresV, equipe: lista, maisAtrasadas: atrasos.slice(0, 10), totalAtrasos: atrasos.length };
+  }
+
   // ------------------------------------------------------------ passagem de bastão
   /** Quem saiu passa as empresas com pendência (no setor e mês) para quem assume. Devolve quantas e um desfazer. */
   function passarBastao(mes, setorId, de, para, motivo) {
@@ -645,7 +679,7 @@ export function criarEmDia(deps) {
 
   return {
     hoje, mesPadrao, setores, salvarObrigacoes, empresas, empresaPara, ocultar, responsavel, todosResponsaveis, definirResponsavel, definirResponsaveis, historicoResponsavel, importarHistorico,
-    definirStatus, definirObs, grade, anual, pessoas, resumo, marcarFechado, fechamento, resumoFechamento, passarBastao, devolverBastao, historicoBastao,
+    definirStatus, definirObs, grade, anual, pessoas, resumo, visaoGeral, marcarFechado, fechamento, resumoFechamento, passarBastao, devolverBastao, historicoBastao,
     anotar, excluirAnotacao, diario, lerEntregas, lerControle, aplicarImportacao, carregarDemonstracao, limpar
   };
 }
