@@ -18,8 +18,6 @@ import "../legado/auth.js";
 import "../legado/modulos.js";
 import "../legado/suporte.js";
 import "../legado/modulos/em-dia/dados.js";
-import "../legado/modulos/iss-tubarao/leitor.js";
-import "../legado/modulos/iss-tubarao/dados.js";
 import "../legado/modulos/controle-horas/regras.js";
 import "../legado/modulos/controle-horas/dados.js";
 import "../legado/inicio.js";

@@ -82,13 +82,13 @@ describe("administração", () => {
     const { auth } = await comAdmin();
     await assert.rejects(auth.criarUsuario({ nome: "Ana", email: "ana@orprocon", perfil: "usuario", areas: ["conciliacao"] }), /E-mail inválido/);
     await assert.rejects(auth.criarUsuario({ nome: "Ana", email: "ana@orprocon.com.br", perfil: "usuario", areas: [] }), /pelo menos uma área/);
-    const r = await auth.criarUsuario({ nome: "Ana", email: "Ana@Orprocon.com.br", perfil: "usuario", areas: ["conciliacao", "mod-icms", "inventada"] });
-    assert.deepEqual([r.usuario.email, r.usuario.areas, r.usuario.trocarSenha], ["ana@orprocon.com.br", ["conciliacao", "mod-icms"], true]);
+    const r = await auth.criarUsuario({ nome: "Ana", email: "Ana@Orprocon.com.br", perfil: "usuario", areas: ["conciliacao", "mod-ibs-cbs", "inventada"] });
+    assert.deepEqual([r.usuario.email, r.usuario.areas, r.usuario.trocarSenha], ["ana@orprocon.com.br", ["conciliacao", "mod-ibs-cbs"], true]);
     await assert.rejects(auth.criarUsuario({ nome: "Ana 2", email: "ana@orprocon.com.br", perfil: "usuario", areas: ["conciliacao"] }), /Já existe/);
     await auth.sair();
     const ana = await auth.entrar("ana@orprocon.com.br", r.senhaProvisoria);
     assert.equal(ana.trocarSenha, true);
-    assert.ok(A.podeAcessar(ana, "mod-icms") && !A.podeAcessar(ana, "integracao"));
+    assert.ok(A.podeAcessar(ana, "mod-ibs-cbs") && !A.podeAcessar(ana, "integracao"));
     await assert.rejects(auth.listarUsuarios(), /Só o administrador/);
     await assert.rejects(auth.trocarSenha(r.senhaProvisoria, r.senhaProvisoria), /diferente/);
     const depois = await auth.trocarSenha(r.senhaProvisoria, "NovaSenha2026");
@@ -199,6 +199,6 @@ describe("gestores e gerentes como administradores", () => {
       await assert.rejects(tentativa, /Só o administrador principal/);
     }
     const { usuario: ana } = await auth.criarUsuario({ nome: "Ana", email: "ana@orprocon.com.br", perfil: "usuario", areas: ["conciliacao"] });
-    assert.equal((await auth.atualizarUsuario(ana.id, { areas: ["conciliacao", "mod-icms"] })).areas.length, 2);
+    assert.equal((await auth.atualizarUsuario(ana.id, { areas: ["conciliacao", "mod-ibs-cbs"] })).areas.length, 2);
   });
 });

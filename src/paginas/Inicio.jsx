@@ -31,7 +31,7 @@ function useResumo(usuario, pode) {
   return useMemo(() => {
     const C = I.CHAVES, competencia = lerLocal("competencia") || mesAtual();
     const fontes = {
-      emDia: lerJson(C.emDia), emDiaMes: lerLocal(C.emDiaMes, ""), iss: lerJson(C.iss), issMes: lerLocal(C.issMes, ""),
+      emDia: lerJson(C.emDia), emDiaMes: lerLocal(C.emDiaMes, ""),
       horas: lerJson(C.horas), horasMes: lerLocal(C.horasMes, ""), venc: lerJson(C.venc),
       contas: lerJson("system_banks", []).map((b) => ({ id: b.id, nome: nomeDaConta(b), lancamentos: (Store.get("lancamentos:" + competencia + ":" + b.id) || []).length }))
     };
@@ -133,7 +133,7 @@ export default function Inicio() {
   const ehTeste = usuario && (usuario.teste || usuario.email === AuthCore.TESTE_EMAIL);
   const C = I.CHAVES;
   const recentes = useMemo(() => lerJson("menu:recentes", []).filter((x) => x && x.para && x.titulo).slice(0, 5), []);
-  const algumVazio = [C.iss, C.horas, C.venc].some((k) => !lerLocal(k)) || !lerLocal("emDia:v2");
+  const algumVazio = [C.horas, C.venc].some((k) => !lerLocal(k)) || !lerLocal("emDia:v2");
 
   const ir = (alvo) => {
     if (!alvo) return;

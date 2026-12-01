@@ -3,22 +3,21 @@
  *
  * A tela não guarda nada dela: só lê o que cada módulo já grava no navegador
  *   Em Dia               "emDia:v1"               tarefas do fechamento, equipe, ausências, passagem de bastão
- *   ISS Tubarão          "iss:v1"                 empresas importadas e ainda não conferidas
  *   Controle de horas    "horas:v1"               folhas de presença que faltam ou não foram revisadas
  *   Painel de vencimentos "painelVencimentos:v1"  documentos vencidos ou vencendo
  *   Conciliação/Master   lançamentos do mês        contas bancárias sem extrato na competência
- * e usa as regras dos próprios módulos (EmDiaDados, IssDados, HorasDados) para não calcular diferente deles.
+ * e usa as regras dos próprios módulos (EmDiaDados, HorasDados) para não calcular diferente deles.
  *
  * resumir() e html() não mexem na página nem no navegador: são testadas em tests/inicio.test.js.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports && typeof require === "function") {
-    module.exports = factory(require("./modulos/em-dia/dados.js"), require("./modulos/iss-tubarao/dados.js"), require("./modulos/controle-horas/dados.js"));
-  } else root.Inicio = factory(root.EmDiaDados, root.IssDados, root.HorasDados);
-})(typeof self !== "undefined" ? self : this, function (ED, ISS, HR) {
+    module.exports = factory(require("./modulos/em-dia/dados.js"), require("./modulos/controle-horas/dados.js"));
+  } else root.Inicio = factory(root.EmDiaDados, root.HorasDados);
+})(typeof self !== "undefined" ? self : this, function (ED, HR) {
   "use strict";
 
-  var CHAVES = { emDia: "emDia:v1", emDiaMes: "emDia:mes", iss: "iss:v1", issMes: "iss:mes", horas: "horas:v1", horasMes: "horas:mes", venc: "painelVencimentos:v1" };
+  var CHAVES = { emDia: "emDia:v1", emDiaMes: "emDia:mes", horas: "horas:v1", horasMes: "horas:mes", venc: "painelVencimentos:v1" };
   var MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   var DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
   var PESO = { alta: 0, media: 1, baixa: 2, info: 3 };
@@ -174,27 +173,6 @@
     return out;
   }
 
-  /** ISS Tubarão: empresas importadas no mês e ainda não conferidas. */
-  function lerIss(bruto, mesPreferido) {
-    var out = { pendencias: [], aConferir: 0, mes: "" };
-    if (!ISS || !bruto) return out;
-    var e = ISS.normalizar(bruto);
-    var meses = ISS.mesesComDados(e);
-    if (!meses.length) return out;
-    var mes = mesPreferido && meses.indexOf(mesPreferido) > -1 ? mesPreferido : meses[0];
-    var r = ISS.resumoMes(e, mes);
-    var pend = r.linhas.filter(function (l) { return !l.registro.conferida; });
-    out.mes = mes; out.aConferir = pend.length;
-    if (!pend.length) return out;
-    var alerta = pend.filter(function (l) { return l.t.alertas || l.avisos; }).length;
-    var prefs = {}; prefs[CHAVES.issMes] = mes;
-    out.pendencias.push({ id: "iss-" + mes, origem: "ISS", area: "mod-iss", nivel: alerta ? "media" : "baixa", ordem: mes,
-      titulo: plural(pend.length, "empresa de ISS a conferir", "empresas de ISS a conferir"),
-      detalhe: lista(pend.map(function (l) { return l.empresa.nome; }), 2) + (alerta ? " · " + alerta + " com alerta" : "") + " · " + rotuloMes(mes),
-      selo: alerta ? "Com alerta" : "Conferir", acao: { rotulo: "Conferir", tab: "mod-iss", prefs: prefs }, icone: "iss" });
-    return out;
-  }
-
   /** Controle de horas: folhas de presença que faltam chegar ou revisar, nos meses ainda abertos. */
   function lerHoras(bruto, mes) {
     var out = { pendencias: [], aRevisar: 0, faltam: 0, mes: mes };
@@ -264,7 +242,7 @@
   // ---------------------------------------------------------------- resumo da tela
 
   /**
-   * fontes: { emDia, emDiaMes, iss, issMes, horas, horasMes, venc, contas:[{id, nome, lancamentos}] }  (dados crus do navegador)
+   * fontes: { emDia, emDiaMes, horas, horasMes, venc, contas:[{id, nome, lancamentos}] }  (dados crus do navegador)
    * ctx:    { hoje:"AAAA-MM-DD", usuario:{id, nome, email}, competencia:"AAAA-MM", pode:function(area) }
    * so:     { minhas:true } mostra só o que é da pessoa (tarefas dela no Em Dia e documentos com o nome dela)
    */
@@ -273,13 +251,12 @@
     var pode = ctx.pode || function () { return true; };
     var mesPadrao = somarMes(mesDe(ctx.hoje), -1);   // o fechamento em andamento é o do mês anterior
     var emDia = pode("mod-em-dia") ? lerEmDia(fontes.emDia, fontes.emDiaMes || mesPadrao, ctx, so) : lerEmDia(null);
-    // ISS, folhas e extratos não têm responsável: entram nos números sempre, na lista só em "Todas"
-    var iss = pode("mod-iss") ? lerIss(fontes.iss, fontes.issMes) : lerIss(null);
+    // folhas e extratos não têm responsável: entram nos números sempre, na lista só em "Todas"
     var horas = pode("mod-horas") ? lerHoras(fontes.horas, fontes.horasMes || mesPadrao) : lerHoras(null, "");
     var venc = pode("mod-vencimentos") ? lerVencimentos(fontes.venc, ctx, so) : lerVencimentos(null, ctx, so);
     var contas = pode("integracao") ? lerContas(fontes.contas, ctx.competencia || mesDe(ctx.hoje)) : lerContas([], "");
 
-    var semDono = so.minhas ? [] : [].concat(iss.pendencias, horas.pendencias, contas.pendencias);
+    var semDono = so.minhas ? [] : [].concat(horas.pendencias, contas.pendencias);
     var pendencias = [].concat(emDia.pendencias, venc.pendencias, semDono)
       .sort(function (a, b) {
         return (PESO[a.nivel] - PESO[b.nivel]) || ((a.prio || 5) - (b.prio || 5)) || (a.ordem < b.ordem ? -1 : a.ordem > b.ordem ? 1 : 0);
@@ -291,15 +268,12 @@
     var venceHoje = todasTarefas.filter(function (t) { return ED.situacao(t, ctx.hoje) === "hoje"; }).length;
     var geral = emDia.resumo ? emDia.resumo.geral : null;
     var conferir = [];
-    if (iss.aConferir) conferir.push(plural(iss.aConferir, "ISS", "ISS"));
     if (horas.aRevisar + horas.faltam) conferir.push(plural(horas.aRevisar + horas.faltam, "folha", "folhas"));
     if (contas.semExtrato) conferir.push(plural(contas.semExtrato, "extrato", "extratos"));
 
     var prefsMes = {}; prefsMes[CHAVES.emDiaMes] = emDia.mes || mesPadrao;
     var irEmDia = function (aba) { var p = { "emDia:aba": aba }; p[CHAVES.emDiaMes] = prefsMes[CHAVES.emDiaMes]; return { tab: "mod-em-dia", prefs: p }; };
-    var issPrefs = {}; if (iss.mes) issPrefs[CHAVES.issMes] = iss.mes;
-    var irConferir = iss.aConferir ? { tab: "mod-iss", prefs: issPrefs } : horas.aRevisar + horas.faltam ? { tab: "mod-horas", prefs: {} } :
-      contas.semExtrato ? { acaoApp: "extratos" } : pode("mod-iss") ? { tab: "mod-iss", prefs: {} } : null;
+    var irConferir = horas.aRevisar + horas.faltam ? { tab: "mod-horas", prefs: {} } : contas.semExtrato ? { acaoApp: "extratos" } : null;
     var numeros = [
       { id: "hoje", rotulo: "Para fazer hoje", valor: String(atrasadas + venceHoje + venc.vencidos),
         sub: atrasadas + venc.vencidos ? plural(atrasadas + venc.vencidos, "atrasada", "atrasadas") : "Nada atrasado", tom: atrasadas + venc.vencidos ? "alerta" : "",
@@ -307,7 +281,7 @@
       { id: "fechamento", rotulo: "Fechamento de " + nomeMes(emDia.mes || mesPadrao), valor: geral && geral.total ? geral.pct + "%" : "—",
         sub: geral && geral.total ? geral.feitas + " de " + geral.total + " etapas feitas" : "Cadastre os clientes no Em Dia", tom: "marca", pct: geral && geral.total ? geral.pct : 0,
         ir: pode("mod-em-dia") ? irEmDia(emDia.temDados ? "fechamento" : "hoje") : null, icone: "emdia" },
-      { id: "conferir", rotulo: "A conferir", valor: String(iss.aConferir + horas.aRevisar + horas.faltam + contas.semExtrato),
+      { id: "conferir", rotulo: "A conferir", valor: String(horas.aRevisar + horas.faltam + contas.semExtrato),
         sub: conferir.length ? conferir.join(", ") : "Tudo conferido", tom: "", ir: irConferir, icone: "iss" },
       { id: "vencer", rotulo: "Vence em 7 dias", valor: String(venc.em7),
         sub: venc.vencidos ? plural(venc.vencidos, "já vencido", "já vencidos") : "Nenhum vencido", tom: venc.vencidos ? "perigo" : "",
@@ -323,7 +297,7 @@
       nome: ctx.usuario && ctx.usuario.nome ? String(ctx.usuario.nome).split(/\s+/)[0] : "",
       numeros: numeros, pendencias: pendencias, setores: setores, mesFechamento: emDia.mes || mesPadrao,
       vencimentos: venc.proximos, temEmDia: emDia.temDados,
-      vazio: !emDia.temDados && !iss.mes && !(fontes.horas && fontes.horas.empresas && fontes.horas.empresas.length) &&
+      vazio: !emDia.temDados && !(fontes.horas && fontes.horas.empresas && fontes.horas.empresas.length) &&
         !(fontes.venc && fontes.venc.documentos && fontes.venc.documentos.length) && !(fontes.contas && fontes.contas.length)
     };
   }
@@ -458,13 +432,9 @@
       { tab: "fan-conciliacao", area: "fan-metal", icone: "conciliacao", nome: "Fam Metal · Conciliação bancária", resumo: "Os extratos de todos os bancos da Fam prontos para o SCI Único.",
         itens: ["Fornecedor, folha, FGTS, empréstimo e transferência pelas regras da planilha v5", "Comprovantes e regras novas resolvem o que sobra", "Gera o TXT e confere com o balancete de fornecedores"] }
     ] },
-    { id: "fiscal", nome: "Fiscal", texto: "Prévia da apuração e conferência das notas antes do fechamento.", ferramentas: [
-      { tab: "mod-icms", area: "mod-icms", icone: "icms", nome: "Apuração de ICMS", resumo: "Acompanha o ICMS do cliente durante o mês.",
-        itens: ["Lê os XMLs de NF-e e NFC-e de entrada e saída", "Débitos, créditos e saldo por CFOP até a data escolhida", "Planilha Excel pronta para conferência"] },
+    { id: "fiscal", nome: "Fiscal", texto: "Conferência das notas da reforma tributária antes do fechamento.", ferramentas: [
       { tab: "mod-ibs-cbs", area: "mod-ibs-cbs", icone: "ibs", nome: "Auditor IBS/CBS", resumo: "Confere os novos tributos da reforma nas notas.",
-        itens: ["CST, cClassTrib, base e alíquotas da LC 214/2025", "Aponta reduções e valores divergentes item a item", "NF-e e NFS-e, calculadora manual e exportação"] },
-      { tab: "mod-iss", area: "mod-iss", icone: "iss", nome: "ISS Tubarão", resumo: "Conferência do Meu ISS sem precisar de robô.",
-        itens: ["Importa o XML do Movimento Econômico de cada empresa", "ISS retido e retenções federais (IR, PIS, COFINS, CSLL, INSS)", "Alertas de alíquota e valores, e Excel por empresa"] }
+        itens: ["CST, cClassTrib, base e alíquotas da LC 214/2025", "Aponta reduções e valores divergentes item a item", "NF-e e NFS-e, calculadora manual e exportação"] }
     ] },
     { id: "pessoal", nome: "Departamento Pessoal", texto: "Folha de ponto dos clientes sem cartão, conferida e calculada.", ferramentas: [
       { tab: "mod-horas", area: "mod-horas", icone: "horas", nome: "Controle de horas", resumo: "Folhas de presença dos clientes que anotam o ponto à mão.",
@@ -555,10 +525,6 @@
     if (pode("mod-em-dia") && ED) {
       var e = ED.normalizar(ler(CHAVES.emDia));
       if (!ED.clientesAtivos(e).length && eu && eu.id) { ED.exemplo(e, eu, hoje); gravar(CHAVES.emDia, e); feitos.push("Em Dia"); }
-    }
-    if (pode("mod-iss") && ISS) {
-      var i = ISS.normalizar(ler(CHAVES.iss));
-      if (!ISS.mesesComDados(i).length) { ISS.exemplo(i, mes); gravar(CHAVES.iss, i); feitos.push("ISS Tubarão"); }
     }
     if (pode("mod-horas") && HR) {
       var h = HR.normalizar(ler(CHAVES.horas));

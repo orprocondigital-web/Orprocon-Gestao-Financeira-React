@@ -9,7 +9,7 @@ const RECURSOS = [
   "Distribuição de lucros, IRRF e REINF",
   "Departamento Cadastro: empresas, certidões, certificados e alvarás",
   "Em Dia: o que cada setor fez no mês",
-  "Apuração de ICMS, auditor IBS/CBS e ISS de Tubarão",
+  "Auditor IBS/CBS da reforma tributária",
   "Controle de horas do Departamento Pessoal"
 ];
 
