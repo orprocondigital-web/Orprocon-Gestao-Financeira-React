@@ -304,3 +304,32 @@ describe("demonstração e limpar", () => {
     assert.ok(svc.grade("2026-09", "dp").feitas > 0);
   });
 });
+
+describe("visão geral (gestor)", () => {
+  test("todos os setores, comparação com o mês anterior e equipe somando os setores", () => {
+    const { svc } = amb();
+    svc.definirResponsavel("dp", "c1", "Ana"); svc.definirResponsavel("dp", "c2", "Bruno"); svc.definirResponsavel("fiscal", "c1", "Ana");
+    ["Folha", "FGTS", "DCTFWeb"].forEach((o) => svc.definirStatus("2026-09", "dp", "c1", o, "feito", "Ana"));
+    svc.definirStatus("2026-09", "fiscal", "c1", "Apuração", "feito", "Ana");
+    svc.definirStatus("2026-08", "dp", "c1", "Folha", "feito", "Ana");
+    const v = svc.visaoGeral("2026-09");
+    assert.equal(v.mesAnterior, "2026-08");
+    assert.deepEqual(v.setores.map((s) => s.id), ["contabil", "fiscal", "dp"]);
+    const dp = v.setores.find((s) => s.id === "dp");
+    assert.deepEqual([dp.pct, dp.pctAnterior, dp.variacao], [50, 17, 33]);
+    assert.equal(v.total, 18); assert.equal(v.feitas, 4); assert.equal(v.pct, 22);
+    const ana = v.equipe.find((e) => e.pessoa === "Ana");
+    assert.deepEqual([ana.setores, ana.feitas, ana.total, ana.pendentes, ana.empresas], [["Fiscal", "Departamento Pessoal"], 4, 6, 2, 2]);
+    assert.ok(v.equipe.some((e) => e.pessoa === "(sem responsável)"));
+    assert.equal(svc.visaoGeral("2026-01").setores[2].pctAnterior, null, "sem dados no mês anterior: sem comparação");
+  });
+  test("mais atrasadas: empresas com obrigação vencida e pendente, da mais para a menos atrasada", () => {
+    const { svc } = amb();
+    svc.salvarObrigacoes("dp", [{ nome: "Folha", venc: { dia: 5, depois: 1 } }, { nome: "FGTS", venc: { dia: 7, depois: 1 } }, { nome: "DCTFWeb", venc: { dia: 25, depois: 1 } }]);
+    svc.definirStatus("2026-09", "dp", "c2", "Folha", "feito", "Bruno");
+    const v = svc.visaoGeral("2026-09");   // hoje = 20/10: Folha (05/10) e FGTS (07/10) venceram
+    assert.equal(v.atrasadas, 3);
+    assert.deepEqual(v.maisAtrasadas.map((x) => [x.empresa, x.atrasadas, x.obrigacoes.join("+")]), [["Alfa Comércio Ltda", 2, "Folha+FGTS"], ["Beta Serviços ME", 1, "FGTS"]]);
+    assert.equal(v.equipe[0].atrasadas, 3, "quem tem mais atraso aparece primeiro");
+  });
+});

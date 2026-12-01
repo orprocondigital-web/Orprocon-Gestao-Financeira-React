@@ -82,6 +82,7 @@ export const PERGUNTAS = [
   // ── Em Dia
   P("emdia-o-que", "emdia", "Como funciona o Em Dia?", "Cada obrigação ativa vira uma coluna da grade e cada empresa uma linha. Clique na situação para mudar: Pendente → Feito → N/A. Passado o vencimento, a pendência fica vermelha.", "obrigacao grade pendente feito", "/em-dia"),
   P("emdia-regras", "emdia", "Como digo para quais empresas uma obrigação vale?", "Em Regras: os meses em que vale, os regimes, desde quando e o dia de vencimento. Onde não vale, a célula fica com um traço.", "regras regime vencimento meses", "/em-dia"),
+  P("emdia-visao-geral", "emdia", "Como vejo todos os setores de uma vez?", "Na aba Visão geral do Em Dia: o % feito de cada setor no mês (comparando com o mês anterior), a equipe somando todos os setores (feitas, pendentes e atrasadas por pessoa) e as empresas mais atrasadas. Clique num setor ou numa empresa para abrir a grade. Dá para baixar em Excel.", "gestor visao geral todos setores equipe atrasadas", "/em-dia"),
   P("emdia-importar", "emdia", "Dá para importar o controle que já temos?", "Sim: o CSV de gestão de entregas (Obrigação, Empresa, Status, Departamento, Responsável, Competência) ou a planilha de controle (empresas nas linhas, obrigações nas colunas). O que já está como Feito não é desfeito.", "importar csv planilha entregas", "/em-dia"),
 
   // ── Controle de horas
