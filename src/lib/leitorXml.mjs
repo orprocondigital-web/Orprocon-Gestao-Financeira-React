@@ -1,4 +1,8 @@
 /*
+ * Leitor de XML usado pelo Auditor IBS/CBS (função arvore). Veio do antigo ISS Tubarão, que saiu do sistema;
+ * o resto do arquivo (leitura do Movimento Econômico) ficou por enquanto, sem uso.
+ */
+/*
  * leitor.js — lê o XML "movimento_economico" que o Meu ISS (Prefeitura Moderna, Tubarão/SC) gera em
  * Movimento Econômico → Períodos → Exportar XML → Gerar Arquivo. 
  *

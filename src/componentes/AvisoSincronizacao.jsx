@@ -8,7 +8,7 @@ import Icone from "./Icone.jsx";
  * novidades (outra pessoa mudou algo enquanto esta aba estava aberta).
  */
 const NOMES = { "painelVencimentos": "Departamento Cadastro", "depCadastro": "Departamento Cadastro", "emDia": "Em Dia", "lucros": "Lucros e REINF",
-  "encerramento": "Encerramento", "iss": "ISS", "horas": "Controle de horas", "icms": "ICMS", "ibscbs": "Auditor IBS/CBS" };
+  "encerramento": "Encerramento", "horas": "Controle de horas", "ibscbs": "Auditor IBS/CBS" };
 const nomeDa = (k) => NOMES[String(k || "").split(/[:.]/)[0]] || "dados";
 
 export default function AvisoSincronizacao() {

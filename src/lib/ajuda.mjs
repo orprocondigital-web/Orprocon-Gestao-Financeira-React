@@ -9,8 +9,6 @@ export const CATEGORIAS = [
   { id: "geral", titulo: "Acesso e uso geral", area: "" },
   { id: "cadastro", titulo: "Departamento Cadastro", area: "mod-vencimentos" },
   { id: "ibs", titulo: "Auditor IBS/CBS", area: "mod-ibs-cbs" },
-  { id: "icms", titulo: "Apuração de ICMS", area: "mod-icms" },
-  { id: "iss", titulo: "ISS Tubarão", area: "mod-iss" },
   { id: "emdia", titulo: "Em Dia", area: "mod-em-dia" },
   { id: "horas", titulo: "Controle de horas", area: "mod-horas" },
   { id: "contabil", titulo: "Contábil", area: ["conciliacao", "contabil-lucros"] },
@@ -21,7 +19,7 @@ export const CATEGORIAS = [
 
 /** Tela (rota) → categoria da ajuda, para o botão "?" abrir no lugar certo. */
 const ROTAS = [
-  ["/departamento-cadastro", "cadastro"], ["/ibs-cbs", "ibs"], ["/icms", "icms"], ["/iss", "iss"], ["/em-dia", "emdia"],
+  ["/departamento-cadastro", "cadastro"], ["/ibs-cbs", "ibs"], ["/em-dia", "emdia"],
   ["/horas", "horas"], ["/conciliacao", "contabil"], ["/fechamento", "contabil"], ["/encerramento", "contabil"], ["/lucros", "contabil"],
   ["/reinf", "contabil"], ["/contabil/", "contabil"], ["/integracao", "celesp"], ["/conta/", "celesp"], ["/cadastro/", "celesp"],
   ["/celesp", "celesp"], ["/fan", "fan"], ["/usuarios", "admin"]
@@ -71,13 +69,8 @@ export const PERGUNTAS = [
   P("ibs-unico", "ibs", "Isso substitui o Único?", "Não. A escrituração continua no Único. O Auditor é uma segunda conferência, já com a versão das regras mais recente da Receita.", "unico substitui", "/ibs-cbs"),
 
   // ── ICMS
-  P("icms-o-que", "icms", "O que a Apuração de ICMS faz?", "Uma prévia da apuração a partir dos XML de NF-e e NFC-e do cliente (SIEG ou S@T) ou do .zip. Os arquivos são lidos só no navegador. A escrituração e a apuração oficial continuam no Único.", "icms previa apuracao xml", "/icms"),
-  P("icms-cancelamento", "icms", "E as notas canceladas?", "Inclua os eventos de cancelamento junto com os XML, para as notas canceladas saírem da conta.", "cancelada cancelamento evento", "/icms"),
-  P("icms-diferenca", "icms", "Por que a prévia difere do Único?", "Diferenças esperadas: destino das compras (uso e consumo pode vir como revenda), data (aqui é a de emissão), CT-e e benefícios (vão nos ajustes) e notas canceladas sem o evento.", "diferenca unico nao bate", "/icms"),
 
   // ── ISS
-  P("iss-como", "iss", "Como uso o ISS Tubarão?", "No Meu ISS, exporte o XML do Movimento Econômico de cada empresa e traga todos de uma vez (um arquivo por empresa). Importar de novo a mesma empresa no mesmo mês substitui o anterior.", "meu iss movimento economico xml", "/iss"),
-  P("iss-o-que", "iss", "O que ele mostra?", "O ISS das notas, o ISS retido e as retenções federais de cada empresa no mês, para conferência.", "retido retencoes federais", "/iss"),
 
   // ── Em Dia
   P("emdia-o-que", "emdia", "Como funciona o Em Dia?", "Cada obrigação ativa vira uma coluna da grade e cada empresa uma linha. Clique na situação para mudar: Pendente → Feito → N/A. Passado o vencimento, a pendência fica vermelha.", "obrigacao grade pendente feito", "/em-dia"),

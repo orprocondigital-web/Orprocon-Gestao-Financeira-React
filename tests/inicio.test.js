@@ -13,7 +13,7 @@ function exemplos() {
   const ler = (k) => (st[k] ? JSON.parse(JSON.stringify(st[k])) : null);
   const gravar = (k, v) => { st[k] = JSON.parse(JSON.stringify(v)); };
   const feitos = I.carregarExemplos(ler, gravar, EU, HOJE);
-  return { st, feitos, fontes: { emDia: st["emDia:v1"], iss: st["iss:v1"], horas: st["horas:v1"], venc: st["painelVencimentos:v1"] } };
+  return { st, feitos, fontes: { emDia: st["emDia:v1"], horas: st["horas:v1"], venc: st["painelVencimentos:v1"] } };
 }
 
 describe("Início", () => {
@@ -27,7 +27,7 @@ describe("Início", () => {
 
   test("carrega exemplo só nos módulos vazios", () => {
     const { st, feitos } = exemplos();
-    assert.deepEqual(feitos, ["Em Dia", "ISS Tubarão", "Controle de horas", "Certidões e alvarás"]);
+    assert.deepEqual(feitos, ["Em Dia", "Controle de horas", "Certidões e alvarás"]);
     const ler = (k) => st[k] || null;
     assert.deepEqual(I.carregarExemplos(ler, () => { throw new Error("não devia gravar"); }, EU, HOJE), []);
   });
@@ -37,7 +37,7 @@ describe("Início", () => {
     fontes.contas = [{ id: "b1", nome: "Banco Exemplo 1", lancamentos: 0 }, { id: "b2", nome: "Banco Exemplo 2", lancamentos: 3 }];
     const r = I.resumir(fontes, ctx());
     const origens = new Set(r.pendencias.map((p) => p.origem));
-    for (const o of ["Em Dia", "Vencimentos", "ISS", "Controle de horas", "Celesp"]) assert.ok(origens.has(o), o);
+    for (const o of ["Em Dia", "Vencimentos", "Controle de horas", "Celesp"]) assert.ok(origens.has(o), o);
     const pesos = { alta: 0, media: 1, baixa: 2, info: 3 };
     for (let i = 1; i < r.pendencias.length; i++) assert.ok(pesos[r.pendencias[i - 1].nivel] <= pesos[r.pendencias[i].nivel]);
     assert.equal(r.pendencias[0].origem, "Vencimentos", "documento vencido vem primeiro");
@@ -86,13 +86,6 @@ describe("Início", () => {
     assert.ok(I.resumir(fontes, ctx()).pendencias.some((p) => p.origem === "Controle de horas"));
     fontes.horas.meses[emp.id]["2026-09"].status = "fechado";
     assert.ok(!I.resumir(fontes, ctx()).pendencias.some((p) => p.origem === "Controle de horas"));
-  });
-
-  test("ISS conferido sai da lista", () => {
-    const { fontes } = exemplos();
-    const mes = Object.keys(fontes.iss.meses)[0];
-    Object.values(fontes.iss.meses[mes]).forEach((r) => { r.conferida = true; });
-    assert.ok(!I.resumir(fontes, ctx()).pendencias.some((p) => p.origem === "ISS"));
   });
 
   test("ausência com tarefas abertas pede a passagem de bastão", () => {
@@ -147,7 +140,7 @@ describe("Início", () => {
   test("capa: só as ferramentas que a pessoa pode abrir, por setor", () => {
     const r = I.resumir({}, ctx());
     const tudo = I.capa(r);
-    assert.equal((tudo.match(/class="capa-card"/g) || []).length, 17);
+    assert.equal((tudo.match(/class="capa-card"/g) || []).length, 15);   // ICMS e ISS saíram
     assert.deepEqual(I.SETORES_CAPA.find((x) => x.id === "clientes").ferramentas.map((f) => f.area), ["integracao", "fan-metal"], "Celesp e Fam Metal, cada uma com a sua área");
     const cad = I.SETORES_CAPA.find((x) => x.id === "cadastro").ferramentas.map((f) => f.nome);
     assert.deepEqual(cad, ["Empresas", "Certidões", "Certificados digitais", "Alvarás"], "Cadastro enxuto: faturamento e demonstrativos estão no Contábil");
@@ -162,9 +155,10 @@ describe("Início", () => {
     assert.match(tudo, /Departamento Pessoal/);
     assert.match(tudo, /Integração contábil/);
     assert.ok(!/capa-minis/.test(tudo), "sem dados, sem mini cards");
-    const fiscal = I.capa(r, { pode: (a) => ["mod-icms", "mod-iss"].includes(a) });
+    const fiscal = I.capa(r, { pode: (a) => ["mod-ibs-cbs", "mod-horas"].includes(a) });
     assert.equal((fiscal.match(/class="capa-card"/g) || []).length, 2);
     assert.ok(!/Contábil<\/h3>/.test(fiscal) && /Fiscal<\/h3>/.test(fiscal));
+    assert.ok(!/ICMS|ISS Tubarão/.test(I.capa(r)), "ICMS e ISS saíram");
     assert.match(fiscal, /<strong>2<\/strong><span>ferramentas/);
   });
 
@@ -175,7 +169,7 @@ describe("Início", () => {
     assert.equal((h.match(/class="capa-mini[ "]/g) || []).length, 4);
     assert.match(h, /data-ir="mod-em-dia" data-prefs='[^']*emDia:aba&quot;:&quot;hoje/);
     assert.match(h, /data-ir="mod-em-dia" data-prefs='[^']*fechamento/);
-    assert.match(h, /data-ir="mod-iss"/);
+    assert.match(h, /data-ir="mod-horas"/);
     assert.match(h, /data-ir="mod-vencimentos"/);
     for (const s of I.SETORES_CAPA) for (const f of s.ferramentas) assert.equal(f.itens.length, 3, f.nome);
   });

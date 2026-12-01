@@ -17,18 +17,10 @@
   "use strict";
 
   var LISTA = [
-    { id: "mod-icms", label: "Apuração de ICMS", pasta: "modulos/apuracao-icms/", secao: "Fiscal",
-      descricao: "Prévia da apuração a partir dos XMLs de NF-e e NFC-e",
-      icone: '<path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/>',
-      botaoTema: "#btnTema", tema: "data-theme", chaveTema: "icms.tema" },
     { id: "mod-ibs-cbs", label: "Auditor IBS/CBS", pasta: "modulos/auditor-ibs-cbs/", secao: "Fiscal",
       descricao: "Conferência de CST, base e alíquotas de IBS/CBS (LC 214/2025)",
       icone: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4"/>',
       botaoTema: "#btnTheme", tema: "classe" },
-    { id: "mod-iss", label: "ISS Tubarão", pasta: "modulos/iss-tubarao/", secao: "Fiscal",
-      descricao: "Meu ISS (Prefeitura Moderna): XML do Movimento Econômico, ISS retido e retenções federais",
-      icone: '<path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/>',
-      botaoTema: "#is-sem-botao-tema", tema: "data-theme" },
     { id: "mod-horas", label: "Controle de horas", pasta: "modulos/controle-horas/", secao: "Departamento Pessoal",
       descricao: "Folhas de presença dos clientes: gerar planilha, importar, conferir horas extras e fechar o mês",
       icone: '<path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/>',
